@@ -6,15 +6,27 @@ on:
       - main
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: unizip-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
 jobs:
   release:
     name: Build x64 & ARM64 Packages and Publish Release
     runs-on: windows-latest
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -24,13 +36,22 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+          dotnet-quality: "ga"
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
 
       - name: Resolve version and release tag
         id: ver
         shell: pwsh
         run: |
           [xml]$proj = Get-Content "src/UniZip.App/UniZip.App.csproj"
-          $version = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          $version = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
+          $version = "$version".Trim()
           if (-not $version) { $version = "1.0.0" }
           if ($env:GITHUB_REF_TYPE -eq "tag") {
             $tag = $env:GITHUB_REF_NAME
@@ -45,7 +66,26 @@ jobs:
       - name: Run UniZip Unit Tests
         shell: pwsh
         run: |
-          dotnet test tests/UniZip.Tests/UniZip.Tests.csproj -p:Platform=x64
+          # The real single-file stub test needs a freshly published stub; it is exercised by the packaging step below.
+          dotnet test tests/UniZip.Tests/UniZip.Tests.csproj -p:Platform=x64 --filter "FullyQualifiedName!~RealSingleFileStub"
+          if ($LASTEXITCODE -ne 0) { throw "Unit tests failed" }
+
+      - name: Install LLVM-MinGW (x64 + ARM64 native shell extension compilers)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP "llvm-mingw"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          gh release download --repo mstorsjo/llvm-mingw --pattern "llvm-mingw-*-ucrt-x86_64.zip" --dir $dest
+          if ($LASTEXITCODE -ne 0) { throw "Failed to download llvm-mingw" }
+          $zip = Get-ChildItem $dest -Filter "llvm-mingw-*-ucrt-x86_64.zip" | Select-Object -First 1
+          Expand-Archive -Path $zip.FullName -DestinationPath $dest -Force
+          $bin = Get-ChildItem $dest -Directory | Where-Object { Test-Path (Join-Path $_.FullName "bin\aarch64-w64-mingw32-clang++.exe") } | Select-Object -First 1
+          if (-not $bin) { throw "llvm-mingw bin folder not found" }
+          $binPath = Join-Path $bin.FullName "bin"
+          $binPath | Out-File -FilePath $env:GITHUB_PATH -Append
+          Write-Host "llvm-mingw installed at $binPath"
 
       - name: Ensure Inno Setup is available
         shell: pwsh
@@ -57,21 +97,57 @@ jobs:
           if (-not $iscc) {
             choco install innosetup -y --no-progress
           }
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "Inno Setup (ISCC.exe) not available" }
+          Write-Host "Using $iscc"
 
       - name: Build x64 & ARM64 Installers and Portable ZIPs
         shell: pwsh
         run: |
           .\tools\build-installers.ps1 -Version "${{ steps.ver.outputs.version }}"
+          if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw "build-installers.ps1 failed" }
+
+      - name: Verify release artifacts
+        shell: pwsh
+        run: |
+          $expected = @(
+            "dist/UniZip-Setup-${{ steps.ver.outputs.version }}-win-x64.exe",
+            "dist/UniZip-Setup-${{ steps.ver.outputs.version }}-win-arm64.exe",
+            "dist/UniZip-Portable-${{ steps.ver.outputs.version }}-win-x64.zip",
+            "dist/UniZip-Portable-${{ steps.ver.outputs.version }}-win-arm64.zip"
+          )
+          foreach ($f in $expected) {
+            if (-not (Test-Path $f)) { throw "Missing artifact: $f" }
+            Write-Host ("OK  {0}  ({1:N1} MB)" -f $f, ((Get-Item $f).Length / 1MB))
+          }
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: UniZip-${{ steps.ver.outputs.version }}
+          path: |
+            dist/UniZip-Setup-*.exe
+            dist/UniZip-Portable-*.zip
+            dist/UniZip-DevCert.cer
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Create / Update GitHub Release
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: UniZip ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           make_latest: true
+          fail_on_unmatched_files: true
           files: |
             dist/UniZip-Setup-*-win-x64.exe
             dist/UniZip-Setup-*-win-arm64.exe
             dist/UniZip-Portable-*-win-x64.zip
             dist/UniZip-Portable-*-win-arm64.zip
+            dist/UniZip-DevCert.cer

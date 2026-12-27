@@ -50,7 +50,13 @@ foreach ($rid in $Rids) {
     $needsCompile = (-not (Test-Path $shellDll)) -or ((Get-Item $cppSrc).LastWriteTimeUtc -gt (Get-Item $shellDll).LastWriteTimeUtc)
     if ($needsCompile) {
         New-Item -ItemType Directory -Force -Path (Split-Path $shellDll) | Out-Null
-        $compiler = if ($rid -eq "win-arm64") { "aarch64-w64-mingw32-clang++" } else { "clang++" }
+        $compiler = if ($rid -eq "win-arm64") { "aarch64-w64-mingw32-clang++" }
+                    elseif (Get-Command "x86_64-w64-mingw32-clang++" -ErrorAction SilentlyContinue) { "x86_64-w64-mingw32-clang++" }
+                    else { "clang++" }
+        if (-not (Get-Command $compiler -ErrorAction SilentlyContinue)) {
+            if ($env:CI -eq "true") { throw "Required compiler '$compiler' not found for $rid" }
+            Write-Warning "Compiler '$compiler' not found; skipping native ShellExtension build for $rid."
+        }
         if (Get-Command $compiler -ErrorAction SilentlyContinue) {
             & $compiler -shared -O2 -std=c++17 $cppSrc src\UniZip.ShellExtension\UniZipShellExtension.def -o $shellDll -static -static-libgcc -static-libstdc++ -lole32 -lshell32 -lshlwapi -luuid
             if ($LASTEXITCODE -ne 0) { throw "Failed to compile $shellDll" }
