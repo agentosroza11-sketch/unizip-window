@@ -1,0 +1,77 @@
+name: Build & Publish UniZip Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build x64 & ARM64 Packages and Publish Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Resolve version and release tag
+        id: ver
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content "src/UniZip.App/UniZip.App.csproj"
+          $version = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if (-not $version) { $version = "1.0.0" }
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $tag = $env:GITHUB_REF_NAME
+            $version = $tag.TrimStart("v")
+          } else {
+            $tag = "v$version"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Building UniZip version $version (tag: $tag)"
+
+      - name: Run UniZip Unit Tests
+        shell: pwsh
+        run: |
+          dotnet test tests/UniZip.Tests/UniZip.Tests.csproj -p:Platform=x64
+
+      - name: Ensure Inno Setup is available
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build x64 & ARM64 Installers and Portable ZIPs
+        shell: pwsh
+        run: |
+          .\tools\build-installers.ps1 -Version "${{ steps.ver.outputs.version }}"
+
+      - name: Create / Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: UniZip ${{ steps.ver.outputs.tag }}
+          generate_release_notes: true
+          make_latest: true
+          files: |
+            dist/UniZip-Setup-*-win-x64.exe
+            dist/UniZip-Setup-*-win-arm64.exe
+            dist/UniZip-Portable-*-win-x64.zip
+            dist/UniZip-Portable-*-win-arm64.zip
