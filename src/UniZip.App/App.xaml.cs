@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using UniZip.App.Dialogs;
+using UniZip.App.Services;
 using UniZip.Core.Models;
 using UniZip.Core.Services;
 
@@ -54,8 +55,84 @@ public partial class App : Application
             return;
         }
 
+        // Explorer "Extract Here / Extract Here (Smart) / Extract to <folder>" show only the progress window (no main UI)
+        if (startup.Paths.Count > 0 &&
+            (startup.Action == "extract-here" || startup.Action == "extract-smart" || startup.Action == "extract-folder"))
+        {
+            var svc = new ArchiveService(Settings.Custom7zPath);
+            string action = startup.Action!;
+            var archives = startup.Paths.Where(File.Exists).ToList();
+            var win = new ArchiveProgressWindow(Settings, Path.GetFileName(archives.FirstOrDefault() ?? startup.Paths[0]),
+                LocalizationService.Get("ExtractingTitle", Settings.Language));
+            _window = win;
+            win.Activate();
+            _ = win.RunOperationAsync(
+                (progress, pause, ct) => RunExtractAsync(win, svc, archives, action, progress, pause, ct),
+                autoCloseOnSuccess: true);
+            return;
+        }
+
+        // Explorer "Add to archive...", "Encrypt to .uzp..." and "Encrypt to EXE..." show only their dialog (no main UI)
+        if (startup.Paths.Count > 0 &&
+            (startup.Action == "compress" || startup.Action == "compress-uzp" || startup.Action == "encrypt-exe"))
+        {
+            _window = new DialogHostWindow(Settings, startup.Paths, startup.Action!);
+            _window.Activate();
+            return;
+        }
+
         _window = new MainWindow(startup.Paths, startup.Action);
         _window.Activate();
+    }
+
+    private static async Task<ArchiveOperationResult> RunExtractAsync(
+        ArchiveProgressWindow win,
+        ArchiveService svc,
+        List<string> archives,
+        string action,
+        IProgress<ArchiveProgressInfo> progress,
+        ArchivePauseController pause,
+        CancellationToken ct)
+    {
+        if (archives.Count == 0)
+            return new ArchiveOperationResult { Success = false, Message = "Archive file not found." };
+
+        ArchiveOperationResult last = new() { Success = true };
+        foreach (string archive in archives)
+        {
+            string dir = Path.GetDirectoryName(archive) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            string name = Path.GetFileName(archive);
+            string? pw = null;
+            bool isUzp = archive.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase);
+            if (isUzp)
+            {
+                pw = await win.PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", Settings.Language)} {name}");
+                if (pw == null)
+                    return new ArchiveOperationResult { Success = false, Message = LocalizationService.Get("ProgressCanceled", Settings.Language) };
+            }
+
+            for (int attempt = 0; ; attempt++)
+            {
+                last = action switch
+                {
+                    "extract-smart" => await svc.ExtractSmartAsync(archive, dir, pw, true, ct, progress, pause),
+                    "extract-folder" => await svc.ExtractArchiveAsync(archive, Path.Combine(dir, Path.GetFileNameWithoutExtension(archive)), pw, ct, progress, pause),
+                    _ => await svc.ExtractArchiveAsync(archive, dir, pw, ct, progress, pause)
+                };
+
+                if (!last.Success && attempt < 3 && !ct.IsCancellationRequested &&
+                    last.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
+                {
+                    pw = await win.PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", Settings.Language)} {name}");
+                    if (pw == null) return last;
+                    continue;
+                }
+                break;
+            }
+
+            if (!last.Success) return last;
+        }
+        return last;
     }
 
     public static StartupAction ParseStartupArgs(string[] args)

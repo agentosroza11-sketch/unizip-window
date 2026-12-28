@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
@@ -18,10 +18,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Product>UniZip</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Company>agentech</Company>
     <Authors>agentos</Authors>
-    <Copyright>Copyright © by agentech — Developed by agentos</Copyright>
+    <Copyright>Copyright Â© by agentech â€” Developed by agentos</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

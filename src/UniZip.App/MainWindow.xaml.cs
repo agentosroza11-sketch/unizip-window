@@ -626,14 +626,14 @@ public sealed partial class MainWindow : Window
             RequestedTheme = WindowRootGrid.RequestedTheme
         };
 
-        var dlgResult = await dlg.ShowAsync();
+        await dlg.ShowAsync();
         if (dlg.SwitchToEncryptExe)
         {
             await OpenEncryptorWithPathsAsync(dlg.SelectedInputPaths, openPasswordTabFirst: false);
             return;
         }
 
-        if (dlgResult == ContentDialogResult.Primary && dlg.ResultOptions != null)
+        if (dlg.ResultOptions != null)
         {
             var res = await RunCreateArchiveWithProgressAsync(dlg.ResultOptions);
             ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);

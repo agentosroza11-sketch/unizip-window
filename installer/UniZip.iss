@@ -1,5 +1,5 @@
-#ifndef AppVersion
-  #define AppVersion "1.1.0"
+﻿#ifndef AppVersion
+  #define AppVersion "1.2.0"
 #endif
 #ifndef Arch
   #define Arch "win-x64"
@@ -13,7 +13,7 @@ AppId={{7E8B4C21-6A9D-4F1E-B231-9A0B1C2D3E4F}
 AppName=UniZip
 AppVersion={#AppVersion}
 AppPublisher=agentech (developed by agentos)
-AppCopyright=Copyright © by agentech — Developed by agentos
+AppCopyright=Copyright Â© by agentech â€” Developed by agentos
 DefaultDirName={autopf}\UniZip
 DefaultGroupName=UniZip
 OutputDir=..\dist
@@ -48,7 +48,7 @@ Name: "{group}\UniZip"; Filename: "{app}\UniZip.App.exe"; IconFilename: "{app}\A
 Name: "{autodesktop}\UniZip"; Filename: "{app}\UniZip.App.exe"; IconFilename: "{app}\Assets\UniZip.ico"; Tasks: desktopicon
 
 [Registry]
-; Classic Cascading File Explorer Context Menu — Normal Files
+; Classic Cascading File Explorer Context Menu â€” Normal Files
 Root: HKCU; Subkey: "Software\Classes\*\shell\UniZip"; ValueType: string; ValueName: "MUIVerb"; ValueData: "UniZip"; Flags: uninsdeletekey; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\*\shell\UniZip"; ValueType: string; ValueName: "SubCommands"; ValueData: ""; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\*\shell\UniZip"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Assets\UniZip.ico"""; Tasks: contextmenu

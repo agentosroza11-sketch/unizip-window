@@ -1,5 +1,5 @@
-param(
-    [string]$Version = "1.1.0",
+﻿param(
+    [string]$Version = "1.2.0",
     [string[]]$Rids = @("win-x64", "win-arm64"),
     [switch]$SkipRestore
 )
@@ -102,7 +102,7 @@ foreach ($rid in $Rids) {
         New-Item -ItemType Directory -Force -Path (Join-Path $stage "Assets") | Out-Null
         $manifestText = (Get-Content "src\UniZip.ShellExtension\AppxManifest.xml" -Raw) `
             -creplace 'ProcessorArchitecture="[^"]+"', "ProcessorArchitecture=`"$appxArch`"" `
-            -creplace 'Version="[^"]+"', "Version=`"$Version.0`""
+            -creplace '(?<![A-Za-z])Version="[^"]+"', "Version=`"$Version.0`""
         [IO.File]::WriteAllText((Join-Path $stage "AppxManifest.xml"), $manifestText, (New-Object System.Text.UTF8Encoding($false)))
         Copy-Item "src\UniZip.App\Assets\UniZip.png" (Join-Path $stage "Assets\UniZip.png") -Force
 

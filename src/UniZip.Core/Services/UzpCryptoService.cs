@@ -248,10 +248,27 @@ public static class UzpCryptoService
         return items;
     }
 
-    public static ArchiveOperationResult ExtractUzpArchive(string uzpPath, string outputDirectory, string password)
+    public static ArchiveOperationResult ExtractUzpArchive(
+        string uzpPath,
+        string outputDirectory,
+        string password,
+        IProgress<ArchiveProgressInfo>? progress = null,
+        ArchivePauseController? pause = null,
+        CancellationToken ct = default)
     {
+        var sw = Stopwatch.StartNew();
+        string archiveName = Path.GetFileName(uzpPath);
         try
         {
+            progress?.Report(new ArchiveProgressInfo
+            {
+                ArchiveName = archiveName,
+                ActionText = "decrypting",
+                CurrentFile = archiveName,
+                OverallPercent = 2,
+                Elapsed = sw.Elapsed
+            });
+
             byte[] zipBytes = DecryptPayload(uzpPath, password);
             Directory.CreateDirectory(outputDirectory);
 
@@ -259,8 +276,16 @@ public static class UzpCryptoService
             using var ms = new MemoryStream(zipBytes);
             using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
             string fullOutDir = Path.GetFullPath(outputDirectory);
+            long totalBytes = zip.Entries.Sum(e => e.Length);
+            int totalFiles = zip.Entries.Count(e => !(e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')));
+            long done = 0;
+            byte[] buffer = new byte[128 * 1024];
+
             foreach (var entry in zip.Entries)
             {
+                ct.ThrowIfCancellationRequested();
+                pause?.WaitIfPaused(ct);
+
                 string destPath = Path.GetFullPath(Path.Combine(fullOutDir, entry.FullName));
                 if (!destPath.StartsWith(fullOutDir, StringComparison.OrdinalIgnoreCase))
                     continue;
@@ -268,15 +293,65 @@ public static class UzpCryptoService
                 if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
                 {
                     Directory.CreateDirectory(destPath);
+                    continue;
                 }
-                else
+
+                string? parent = Path.GetDirectoryName(destPath);
+                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+
+                long fileDone = 0;
+                using (var src = entry.Open())
+                using (var dst = File.Create(destPath))
                 {
-                    string? parent = Path.GetDirectoryName(destPath);
-                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                    entry.ExtractToFile(destPath, overwrite: true);
-                    count++;
+                    int read;
+                    while ((read = src.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        pause?.WaitIfPaused(ct);
+                        dst.Write(buffer, 0, read);
+                        fileDone += read;
+                        done += read;
+
+                        double filePct = entry.Length > 0 ? Math.Min(100.0, fileDone * 100.0 / entry.Length) : 100.0;
+                        double overall = totalBytes > 0 ? Math.Min(100.0, 5 + done * 95.0 / totalBytes) : 50;
+                        progress?.Report(new ArchiveProgressInfo
+                        {
+                            ArchiveName = archiveName,
+                            ActionText = "extracting",
+                            CurrentFile = entry.FullName,
+                            CurrentFilePercent = filePct,
+                            OverallPercent = overall,
+                            BytesProcessed = done,
+                            TotalBytes = totalBytes,
+                            OutputBytes = done,
+                            CompressionRatioPercent = 100,
+                            Elapsed = sw.Elapsed,
+                            EstimatedTimeLeft = overall > 6 && overall < 100 ? TimeSpan.FromSeconds(sw.Elapsed.TotalSeconds * (100 - overall) / overall) : null,
+                            ProcessedFiles = count,
+                            TotalFiles = totalFiles
+                        });
+                    }
                 }
+                try { File.SetLastWriteTime(destPath, entry.LastWriteTime.DateTime); } catch { }
+                count++;
             }
+
+            progress?.Report(new ArchiveProgressInfo
+            {
+                ArchiveName = archiveName,
+                ActionText = "done",
+                CurrentFile = archiveName,
+                CurrentFilePercent = 100,
+                OverallPercent = 100,
+                BytesProcessed = totalBytes,
+                TotalBytes = totalBytes,
+                CompressionRatioPercent = 100,
+                Elapsed = sw.Elapsed,
+                EstimatedTimeLeft = TimeSpan.Zero,
+                ProcessedFiles = count,
+                TotalFiles = totalFiles,
+                IsCompleted = true
+            });
 
             return new ArchiveOperationResult
             {
@@ -285,6 +360,10 @@ public static class UzpCryptoService
                 ProcessedFiles = count,
                 Message = $"Decrypted and extracted {count} file(s)."
             };
+        }
+        catch (OperationCanceledException)
+        {
+            return new ArchiveOperationResult { Success = false, Message = "Operation canceled." };
         }
         catch (CryptographicException)
         {

@@ -153,6 +153,8 @@ public sealed partial class ArchiveProgressWindow : Window
             "encrypting (AES-256-GCM)" => LocalizationService.Get("ProgressEncryptingUzp", lang),
             "encrypting EXE (AES-256-GCM)" => LocalizationService.Get("ProgressEncryptingExe", lang),
             "testing" => LocalizationService.Get("ProgressTesting", lang),
+            "extracting" => LocalizationService.Get("ProgressExtracting", lang),
+            "decrypting" => LocalizationService.Get("ProgressDecrypting", lang),
             "done" => LocalizationService.Get("ProgressDone", lang),
             _ => info.ActionText
         };
@@ -176,6 +178,30 @@ public sealed partial class ArchiveProgressWindow : Window
         TimeLeftValueText.Text = info.EstimatedTimeLeft.HasValue
             ? FormatTimeSpan(info.EstimatedTimeLeft.Value)
             : "--:--:--";
+    }
+
+    public async Task<string?> PromptPasswordAsync(string title)
+    {
+        for (int i = 0; i < 100 && (!RootGrid.IsLoaded || RootGrid.XamlRoot == null); i++)
+            await Task.Delay(50);
+
+        AppLanguage lang = _settings.Language;
+        var pwBox = new PasswordBox { PlaceholderText = LocalizationService.Get("PasswordPlaceholder", lang) };
+        var dlg = new ContentDialog
+        {
+            Title = title,
+            Content = pwBox,
+            PrimaryButtonText = LocalizationService.Get("UnlockBtn", lang),
+            CloseButtonText = LocalizationService.Get("Cancel", lang),
+            DefaultButton = ContentDialogButton.Primary,
+            CornerRadius = new CornerRadius(16),
+            XamlRoot = RootGrid.XamlRoot,
+            RequestedTheme = RootGrid.RequestedTheme
+        };
+        _sw.Stop();
+        bool ok = await dlg.ShowAsync() == ContentDialogResult.Primary;
+        _sw.Start();
+        return ok ? pwBox.Password : null;
     }
 
     private static string FormatTimeSpan(TimeSpan ts)

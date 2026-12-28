@@ -195,31 +195,164 @@ public sealed class ArchiveService
         string archivePath,
         string outputDirectory,
         string? password = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IProgress<ArchiveProgressInfo>? progress = null,
+        ArchivePauseController? pause = null)
     {
         if (Path.GetExtension(archivePath).Equals(".uzp", StringComparison.OrdinalIgnoreCase))
         {
-            return await Task.Run(() => UzpCryptoService.ExtractUzpArchive(archivePath, outputDirectory, password ?? string.Empty), ct);
+            return await Task.Run(() => UzpCryptoService.ExtractUzpArchive(archivePath, outputDirectory, password ?? string.Empty, progress, pause, ct), ct);
         }
 
+        string archiveName = Path.GetFileName(archivePath);
         string? sevenZip = FindSevenZipExecutable();
         if (!string.IsNullOrEmpty(sevenZip))
         {
             Directory.CreateDirectory(outputDirectory);
-            var args = new List<string> { "x", "-y", "-sccUTF-8", $"-o{outputDirectory}" };
-            if (!string.IsNullOrEmpty(password)) args.Add($"-p{password}");
+
+            long totalBytes = 0;
+            int totalFiles = 0;
+            try
+            {
+                var entries = await Task.Run(() => ListArchiveEntries(archivePath, password), ct);
+                totalBytes = entries.Where(e => !e.IsDirectory).Sum(e => e.Size);
+                totalFiles = entries.Count(e => !e.IsDirectory);
+            }
+            catch { }
+
+            var args = new List<string> { "x", "-y", "-sccUTF-8", "-bsp1", "-bb1", $"-o{outputDirectory}" };
+            args.Add(string.IsNullOrEmpty(password) ? "-p-" : $"-p{password}");
             args.Add(archivePath);
 
-            var (code, output) = await RunProcessAsync(sevenZip, args, ct);
-            return new ArchiveOperationResult
+            var sw = Stopwatch.StartNew();
+            var psi = new ProcessStartInfo
             {
-                Success = code == 0,
-                OutputPath = outputDirectory,
-                Message = code == 0 ? $"Extracted {Path.GetFileName(archivePath)} to {outputDirectory}." : output
+                FileName = sevenZip,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
             };
+            foreach (string a in args) psi.ArgumentList.Add(a);
+
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {sevenZip}");
+            try { proc.StandardInput.Close(); } catch { }
+            pause?.AttachProcess(proc);
+            using var reg = ct.Register(() =>
+            {
+                try { pause?.Resume(); if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+            });
+
+            Task<string> errTask = proc.StandardError.ReadToEndAsync();
+            var log = new StringBuilder();
+            string currentFile = archiveName;
+            int processed = 0;
+            double pct = 0;
+            var lineBuf = new StringBuilder();
+            char[] cb = new char[512];
+            int n;
+            long archiveLen = 0;
+            try { archiveLen = new FileInfo(archivePath).Length; } catch { }
+
+            try
+            {
+                while ((n = await proc.StandardOutput.ReadAsync(cb, 0, cb.Length)) > 0)
+                {
+                    for (int i = 0; i < n; i++)
+                    {
+                        char c = cb[i];
+                        if (c != '\r' && c != '\n') { lineBuf.Append(c); continue; }
+                        if (lineBuf.Length == 0) continue;
+                        string line = lineBuf.ToString().Trim();
+                        lineBuf.Clear();
+                        if (line.Length == 0) continue;
+
+                        int pi = line.IndexOf('%');
+                        if (pi > 0 && pi <= 4 && int.TryParse(line[..pi].Trim(), out int p))
+                        {
+                            pct = Math.Clamp(p, 0, 100);
+                            int dash = line.IndexOf(" - ", pi, StringComparison.Ordinal);
+                            if (dash >= 0) currentFile = line[(dash + 3)..].Trim();
+                        }
+                        else if (line.StartsWith("- ", StringComparison.Ordinal))
+                        {
+                            currentFile = line[2..].Trim();
+                            processed++;
+                        }
+                        else
+                        {
+                            log.AppendLine(line);
+                        }
+
+                        long estDone = (long)(totalBytes * (pct / 100.0));
+                        progress?.Report(new ArchiveProgressInfo
+                        {
+                            ArchiveName = archiveName,
+                            ActionText = "extracting",
+                            CurrentFile = currentFile,
+                            CurrentFilePercent = pct >= 100 ? 100 : Math.Min(100, (pct * 3) % 100),
+                            OverallPercent = pct,
+                            BytesProcessed = estDone,
+                            TotalBytes = totalBytes,
+                            OutputBytes = estDone,
+                            CompressionRatioPercent = totalBytes > 0 && archiveLen > 0 ? (int)Math.Clamp(archiveLen * 100L / totalBytes, 1, 100) : 100,
+                            Elapsed = sw.Elapsed,
+                            EstimatedTimeLeft = pct > 1 && pct < 100 ? TimeSpan.FromSeconds(sw.Elapsed.TotalSeconds * (100 - pct) / pct) : null,
+                            ProcessedFiles = processed,
+                            TotalFiles = totalFiles,
+                            IsPaused = pause?.IsPaused ?? false
+                        });
+                    }
+                }
+
+                await proc.WaitForExitAsync(ct);
+                string err = await errTask;
+                pause?.AttachProcess(null);
+
+                if (proc.ExitCode == 0)
+                {
+                    progress?.Report(new ArchiveProgressInfo
+                    {
+                        ArchiveName = archiveName,
+                        ActionText = "done",
+                        CurrentFile = archiveName,
+                        CurrentFilePercent = 100,
+                        OverallPercent = 100,
+                        BytesProcessed = totalBytes,
+                        TotalBytes = totalBytes,
+                        CompressionRatioPercent = 100,
+                        Elapsed = sw.Elapsed,
+                        EstimatedTimeLeft = TimeSpan.Zero,
+                        ProcessedFiles = Math.Max(processed, totalFiles),
+                        TotalFiles = totalFiles,
+                        IsCompleted = true
+                    });
+                }
+
+                string combined = string.IsNullOrWhiteSpace(err) ? log.ToString().Trim() : $"{log}\n{err}".Trim();
+                return new ArchiveOperationResult
+                {
+                    Success = proc.ExitCode == 0,
+                    OutputPath = outputDirectory,
+                    ProcessedFiles = processed,
+                    Message = proc.ExitCode == 0 ? $"Extracted {archiveName} to {outputDirectory}." : combined
+                };
+            }
+            catch (OperationCanceledException)
+            {
+                pause?.AttachProcess(null);
+                return new ArchiveOperationResult { Success = false, Message = "Operation canceled." };
+            }
         }
 
-        return await Task.Run(() => ExtractWithSharpCompress(archivePath, outputDirectory, password), ct);
+        progress?.Report(new ArchiveProgressInfo { ArchiveName = archiveName, ActionText = "extracting", CurrentFile = archiveName, OverallPercent = 10 });
+        var fallback = await Task.Run(() => ExtractWithSharpCompress(archivePath, outputDirectory, password), ct);
+        if (fallback.Success)
+            progress?.Report(new ArchiveProgressInfo { ArchiveName = archiveName, ActionText = "done", CurrentFile = archiveName, CurrentFilePercent = 100, OverallPercent = 100, CompressionRatioPercent = 100, EstimatedTimeLeft = TimeSpan.Zero, IsCompleted = true });
+        return fallback;
     }
 
     public async Task<ArchiveOperationResult> ExtractSmartAsync(
@@ -227,7 +360,9 @@ public sealed class ArchiveService
         string baseDirectory,
         string? password = null,
         bool propagateMotw = true,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IProgress<ArchiveProgressInfo>? progress = null,
+        ArchivePauseController? pause = null)
     {
         string targetDir = baseDirectory;
         try
@@ -250,7 +385,7 @@ public sealed class ArchiveService
             targetDir = Path.Combine(baseDirectory, Path.GetFileNameWithoutExtension(archivePath));
         }
 
-        var result = await ExtractArchiveAsync(archivePath, targetDir, password, ct);
+        var result = await ExtractArchiveAsync(archivePath, targetDir, password, ct, progress, pause);
         if (result.Success && propagateMotw)
             PropagateMarkOfTheWeb(archivePath, targetDir);
 

@@ -335,4 +335,31 @@ public sealed class UniZipCoreTests : IDisposable
         Assert.NotEmpty(uzpEvents);
         Assert.Contains(uzpEvents, e => e.IsCompleted && e.OverallPercent >= 100);
     }
+
+    [Fact]
+    public async Task Extract_Zip_And_Uzp_ReportLiveProgress()
+    {
+        string f1 = Path.Combine(_tempDir, "ex1.bin");
+        string f2 = Path.Combine(_tempDir, "ex2.bin");
+        File.WriteAllBytes(f1, new byte[32 * 1024]);
+        File.WriteAllBytes(f2, new byte[32 * 1024]);
+        var svc = new ArchiveService();
+
+        string zip = Path.Combine(_tempDir, "ex.zip");
+        string uzp = Path.Combine(_tempDir, "ex.uzp");
+        Assert.True((await svc.CreateArchiveAsync(new CompressOptions { InputPaths = [f1, f2], OutputPath = zip, Format = ArchiveFormat.Zip })).Success);
+        Assert.True((await svc.CreateArchiveAsync(new CompressOptions { InputPaths = [f1, f2], OutputPath = uzp, Format = ArchiveFormat.Uzp, Password = "Pw-123" })).Success);
+
+        foreach (var (arc, pw, dirName) in new[] { (zip, (string?)null, "ex_zip_out"), (uzp, "Pw-123", "ex_uzp_out") })
+        {
+            var events = new List<ArchiveProgressInfo>();
+            var prog = new Progress<ArchiveProgressInfo>(p => { lock (events) events.Add(p); });
+            string outDir = Path.Combine(_tempDir, dirName);
+            var res = await svc.ExtractSmartAsync(arc, outDir, pw, false, default, prog);
+            Assert.True(res.Success, res.Message);
+            await Task.Delay(100);
+            Assert.NotEmpty(events);
+            Assert.True(Directory.EnumerateFiles(outDir, "ex?.bin", SearchOption.AllDirectories).Count() == 2);
+        }
+    }
 }
