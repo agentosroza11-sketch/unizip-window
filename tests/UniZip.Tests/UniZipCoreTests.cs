@@ -384,7 +384,9 @@ public sealed class UniZipCoreTests : IDisposable
         Assert.Equal(AppLanguage.Khmer, defaults.Language);
         Assert.Equal(AppThemeMode.System, defaults.ThemeMode);
         Assert.Equal(ColorPalettes.DefaultPaletteName, defaults.ColorPaletteName);
-        Assert.Equal(1.45, defaults.KhmerLineHeight);
-        Assert.Equal(10, defaults.FontSize);
+        Assert.Equal("Segoe UI", defaults.PrimaryFont);
+        Assert.Equal("AgentosUI", defaults.KhmerFallbackFont);
+        Assert.Equal(1.25, defaults.KhmerLineHeight);
+        Assert.Equal(11, defaults.FontSize);
     }
 }

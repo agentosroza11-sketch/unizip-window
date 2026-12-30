@@ -71,10 +71,10 @@ public sealed partial class SettingsDialog : ContentDialog
         AppThemeCombo.SelectedIndex = (int)source.ThemeMode;
 
         ShowHintsBarSwitch.IsOn = source.ShowShortcutHintsBar;
-        PrimaryFontBox.Text = string.IsNullOrWhiteSpace(source.PrimaryFont) ? "AgentosUI" : source.PrimaryFont;
-        KhmerFontBox.Text = string.IsNullOrWhiteSpace(source.KhmerFallbackFont) ? "AgentosUI" : source.KhmerFallbackFont;
-        FontSizeBox.Value = source.FontSize < 9 ? 10 : source.FontSize;
-        KhmerLineHeightBox.Value = source.KhmerLineHeight < 1.15 ? 1.45 : source.KhmerLineHeight;
+        PrimaryFontBox.Text = string.IsNullOrWhiteSpace(source.PrimaryFont) ? UniZipSettings.DefaultPrimaryFont : source.PrimaryFont;
+        KhmerFontBox.Text = string.IsNullOrWhiteSpace(source.KhmerFallbackFont) ? UniZipSettings.DefaultKhmerFont : source.KhmerFallbackFont;
+        FontSizeBox.Value = source.FontSize < 9 ? UniZipSettings.DefaultFontSize : source.FontSize;
+        KhmerLineHeightBox.Value = source.KhmerLineHeight < 1.15 ? UniZipSettings.DefaultKhmerLineHeight : source.KhmerLineHeight;
 
         DefaultFormatCombo.SelectedIndex = (int)source.DefaultArchiveFormat;
         DefaultLevelCombo.SelectedIndex = source.DefaultCompressionLevel switch
@@ -191,10 +191,10 @@ public sealed partial class SettingsDialog : ContentDialog
     {
         if (KhmerSamplePreviewText == null || KhmerGlyphInfoBar == null) return;
 
-        string primary = string.IsNullOrWhiteSpace(PrimaryFontBox.Text) ? "AgentosUI" : PrimaryFontBox.Text.Trim();
-        string fallback = string.IsNullOrWhiteSpace(KhmerFontBox.Text) ? "AgentosUI" : KhmerFontBox.Text.Trim();
-        double size = double.IsNaN(FontSizeBox.Value) ? 10 : Math.Clamp(FontSizeBox.Value, 9, 22);
-        double lh = double.IsNaN(KhmerLineHeightBox.Value) ? 1.45 : Math.Clamp(KhmerLineHeightBox.Value, 1.15, 2.0);
+        string primary = string.IsNullOrWhiteSpace(PrimaryFontBox.Text) ? UniZipSettings.DefaultPrimaryFont : PrimaryFontBox.Text.Trim();
+        string fallback = string.IsNullOrWhiteSpace(KhmerFontBox.Text) ? UniZipSettings.DefaultKhmerFont : KhmerFontBox.Text.Trim();
+        double size = double.IsNaN(FontSizeBox.Value) ? UniZipSettings.DefaultFontSize : Math.Clamp(FontSizeBox.Value, 9, 22);
+        double lh = double.IsNaN(KhmerLineHeightBox.Value) ? UniZipSettings.DefaultKhmerLineHeight : Math.Clamp(KhmerLineHeightBox.Value, 1.15, 2.0);
 
         var temp = new UniZipSettings
         {
@@ -344,10 +344,11 @@ public sealed partial class SettingsDialog : ContentDialog
         _settings.Language = LanguageCombo.SelectedIndex == 0 ? AppLanguage.Khmer : AppLanguage.English;
         _settings.ThemeMode = (AppThemeMode)Math.Clamp(AppThemeCombo.SelectedIndex, 0, 2);
         _settings.ShowShortcutHintsBar = ShowHintsBarSwitch.IsOn;
-        _settings.PrimaryFont = string.IsNullOrWhiteSpace(PrimaryFontBox.Text) ? "AgentosUI" : PrimaryFontBox.Text.Trim();
-        _settings.KhmerFallbackFont = string.IsNullOrWhiteSpace(KhmerFontBox.Text) ? "AgentosUI" : KhmerFontBox.Text.Trim();
-        _settings.FontSize = double.IsNaN(FontSizeBox.Value) ? 10 : Math.Clamp(FontSizeBox.Value, 9, 22);
-        _settings.KhmerLineHeight = double.IsNaN(KhmerLineHeightBox.Value) ? 1.45 : Math.Clamp(KhmerLineHeightBox.Value, 1.15, 2.0);
+        _settings.PrimaryFont = string.IsNullOrWhiteSpace(PrimaryFontBox.Text) ? UniZipSettings.DefaultPrimaryFont : PrimaryFontBox.Text.Trim();
+        _settings.KhmerFallbackFont = string.IsNullOrWhiteSpace(KhmerFontBox.Text) ? UniZipSettings.DefaultKhmerFont : KhmerFontBox.Text.Trim();
+        _settings.FontSize = double.IsNaN(FontSizeBox.Value) ? UniZipSettings.DefaultFontSize : Math.Clamp(FontSizeBox.Value, 9, 22);
+        _settings.KhmerLineHeight = double.IsNaN(KhmerLineHeightBox.Value) ? UniZipSettings.DefaultKhmerLineHeight : Math.Clamp(KhmerLineHeightBox.Value, 1.15, 2.0);
+        _settings.TypographyDefaultsVersion = UniZipSettings.CurrentTypographyDefaultsVersion;
         _settings.DefaultArchiveFormat = (ArchiveFormat)Math.Clamp(DefaultFormatCombo.SelectedIndex, 0, 5);
         _settings.DefaultCompressionLevel = DefaultLevelCombo.SelectedIndex switch
         {

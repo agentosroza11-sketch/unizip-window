@@ -81,8 +81,8 @@ public static class ThemeService
 
     public static FontFamily BuildUiFontFamily(UniZipSettings settings)
     {
-        string primary = string.IsNullOrWhiteSpace(settings.PrimaryFont) ? "AgentosUI" : settings.PrimaryFont.Trim();
-        string fallback = string.IsNullOrWhiteSpace(settings.KhmerFallbackFont) ? "AgentosUI" : settings.KhmerFallbackFont.Trim();
+        string primary = string.IsNullOrWhiteSpace(settings.PrimaryFont) ? UniZipSettings.DefaultPrimaryFont : settings.PrimaryFont.Trim();
+        string fallback = string.IsNullOrWhiteSpace(settings.KhmerFallbackFont) ? UniZipSettings.DefaultKhmerFont : settings.KhmerFallbackFont.Trim();
 
         var parts = new List<string>();
         void AddFont(string name)
@@ -107,6 +107,13 @@ public static class ThemeService
         return new FontFamily(string.Join(", ", parts));
     }
 
+    public static double ComputeLineHeight(UniZipSettings settings)
+    {
+        double size = Math.Clamp(settings.FontSize, 9, 22);
+        double multiplier = Math.Clamp(settings.KhmerLineHeight, 1.15, 2.0);
+        return Math.Round(size * multiplier, 2);
+    }
+
     public static FontFamily BuildMonoFontFamily() =>
         new($"{BundledMonoFontPath}, Consolas, {BundledUiFontPath}, Leelawadee UI");
 
@@ -116,6 +123,10 @@ public static class ThemeService
         bool isDark = IsEffectiveDark(settings.ThemeMode, uiSettings);
 
         root.RequestedTheme = theme;
+        var uiFont = BuildUiFontFamily(settings);
+        double fontSize = Math.Clamp(settings.FontSize, 9, 22);
+        root.Resources["ContentControlThemeFontFamily"] = uiFont;
+        root.Resources["ControlContentThemeFontSize"] = fontSize;
 
         nint hwnd = WindowNative.GetWindowHandle(window);
         ModalWindowHelper.ApplyImmersiveDarkMode(hwnd, isDark);
@@ -148,6 +159,7 @@ public static class ThemeService
         dialog.RequestedTheme = ownerRoot.RequestedTheme;
         dialog.XamlRoot = ownerRoot.XamlRoot;
         dialog.FontFamily = BuildUiFontFamily(settings);
+        dialog.FontSize = Math.Clamp(settings.FontSize, 9, 22);
         dialog.CornerRadius = new CornerRadius(16);
     }
 

@@ -236,7 +236,7 @@
                                          Grid.Column="2"
                                          Width="205"
                                          VerticalAlignment="Center"
-                                         PlaceholderText="AgentosUI"
+                                         PlaceholderText="Segoe UI"
                                          TextChanged="OnFontSettingChanged" />
                             </Grid>
                         </Border>

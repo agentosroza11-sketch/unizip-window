@@ -23,13 +23,20 @@ public sealed record ColorPaletteDefinition(
 
 public sealed class UniZipSettings
 {
+    public const string DefaultPrimaryFont = "Segoe UI";
+    public const string DefaultKhmerFont = "AgentosUI";
+    public const double DefaultFontSize = 11;
+    public const double DefaultKhmerLineHeight = 1.25;
+    public const int CurrentTypographyDefaultsVersion = 1;
+
     public AppLanguage Language { get; set; } = AppLanguage.Khmer;
     public AppThemeMode ThemeMode { get; set; } = AppThemeMode.System;
     public string ColorPaletteName { get; set; } = ColorPalettes.DefaultPaletteName;
-    public string PrimaryFont { get; set; } = "AgentosUI";
-    public string KhmerFallbackFont { get; set; } = "AgentosUI";
-    public double FontSize { get; set; } = 10;
-    public double KhmerLineHeight { get; set; } = 1.45;
+    public string PrimaryFont { get; set; } = DefaultPrimaryFont;
+    public string KhmerFallbackFont { get; set; } = DefaultKhmerFont;
+    public double FontSize { get; set; } = DefaultFontSize;
+    public double KhmerLineHeight { get; set; } = DefaultKhmerLineHeight;
+    public int TypographyDefaultsVersion { get; set; } = CurrentTypographyDefaultsVersion;
     public bool ShowShortcutHintsBar { get; set; } = true;
     public ArchiveFormat DefaultArchiveFormat { get; set; } = ArchiveFormat.SevenZip;
     public CompressionLevelOption DefaultCompressionLevel { get; set; } = CompressionLevelOption.Normal;
@@ -53,10 +60,26 @@ public sealed class UniZipSettings
                 {
                     if (string.IsNullOrWhiteSpace(loaded.ColorPaletteName))
                         loaded.ColorPaletteName = ColorPalettes.DefaultPaletteName;
+
+                    // Migrate pre-v1.4 default typography (AgentosUI / 10 / 1.45) to new app defaults
+                    if (loaded.TypographyDefaultsVersion < CurrentTypographyDefaultsVersion)
+                    {
+                        loaded.PrimaryFont = DefaultPrimaryFont;
+                        loaded.KhmerFallbackFont = DefaultKhmerFont;
+                        loaded.FontSize = DefaultFontSize;
+                        loaded.KhmerLineHeight = DefaultKhmerLineHeight;
+                        loaded.TypographyDefaultsVersion = CurrentTypographyDefaultsVersion;
+                        loaded.Save();
+                    }
+
+                    if (string.IsNullOrWhiteSpace(loaded.PrimaryFont))
+                        loaded.PrimaryFont = DefaultPrimaryFont;
+                    if (string.IsNullOrWhiteSpace(loaded.KhmerFallbackFont))
+                        loaded.KhmerFallbackFont = DefaultKhmerFont;
                     if (loaded.FontSize < 9 || loaded.FontSize > 24)
-                        loaded.FontSize = 10;
+                        loaded.FontSize = DefaultFontSize;
                     if (loaded.KhmerLineHeight < 1.1 || loaded.KhmerLineHeight > 2.2)
-                        loaded.KhmerLineHeight = 1.45;
+                        loaded.KhmerLineHeight = DefaultKhmerLineHeight;
                     return loaded;
                 }
             }

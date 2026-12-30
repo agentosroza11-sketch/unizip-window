@@ -10,6 +10,7 @@
             </ResourceDictionary.MergedDictionaries>
             <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
             <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+            <x:Double x:Key="ControlContentThemeFontSize">11</x:Double>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

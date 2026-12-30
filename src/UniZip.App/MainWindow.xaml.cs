@@ -1048,7 +1048,7 @@ public sealed partial class MainWindow : Window
 
     private void AdjustFontSize(double delta, bool reset = false)
     {
-        _settings.FontSize = reset ? 10 : Math.Clamp(_settings.FontSize + delta, 9, 22);
+        _settings.FontSize = reset ? UniZipSettings.DefaultFontSize : Math.Clamp(_settings.FontSize + delta, 9, 22);
         _settings.Save();
         ApplyTheme();
     }

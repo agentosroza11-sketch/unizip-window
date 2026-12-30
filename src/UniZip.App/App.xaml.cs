@@ -22,6 +22,9 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        Resources["ContentControlThemeFontFamily"] = ThemeService.BuildUiFontFamily(Settings);
+        Resources["ControlContentThemeFontSize"] = Math.Clamp(Settings.FontSize, 9, 22);
+
         StartupAction startup = ParseStartupArgs(Environment.GetCommandLineArgs());
 
         // Quick archive creation from File Explorer launches the compact Creating Archive progress window directly (like WinRAR)
