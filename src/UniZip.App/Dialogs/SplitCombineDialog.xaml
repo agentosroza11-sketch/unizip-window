@@ -11,14 +11,19 @@
         <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
     </ContentDialog.Resources>
 
-    <StackPanel Spacing="12" Width="540">
+    <ContentDialog.Title>
         <Grid ColumnDefinitions="*,Auto">
-            <TextBlock x:Name="TitleText" Text="Split &amp; Combine Files" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE8C8;" FontSize="18" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                <TextBlock x:Name="TitleText" Text="Split &amp; Combine Files" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+            </StackPanel>
             <Button x:Name="ModalCloseButton" Grid.Column="1" Background="Transparent" BorderThickness="0" CornerRadius="8" Padding="8,6" Click="OnCloseClick" AutomationProperties.Name="Close">
                 <FontIcon Glyph="&#xE711;" FontSize="12" />
             </Button>
         </Grid>
+    </ContentDialog.Title>
 
+    <StackPanel Spacing="12" Width="540">
         <TextBox x:Name="SourceFileBox" Header="Source File (or .001 for Combine)" />
         <TextBox x:Name="OutputPathBox" Header="Output Folder (Split) / Output File (Combine)" />
 

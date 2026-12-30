@@ -24,6 +24,9 @@ public static class LocalizationService
         ["Up"] = ("ឡើងលើ", "Up"),
         ["Computer"] = ("កុំព្យូទ័រ", "Computer"),
         ["Refresh"] = ("ផ្ទុកឡើងវិញ", "Refresh"),
+        ["DualPaneToggle"] = ("បិទ/បើកផ្ទាំងពីរ (1×2)", "Toggle Dual Pane (1×2)"),
+        ["ClosePane"] = ("បិទផ្ទាំងនេះ", "Close Pane"),
+        ["SwitchLanguageA11y"] = ("ប្តូរភាសា (ខ្មែរ / EN)", "Switch Language (Khmer / EN)"),
         ["SearchPlaceholder"] = ("ស្វែងរកឯកសារ...", "Filter files..."),
         ["ColName"] = ("ឈ្មោះ", "Name"),
         ["ColSize"] = ("ទំហំ", "Size"),
@@ -42,10 +45,36 @@ public static class LocalizationService
         ["SelectBtn"] = ("ជ្រើស", "Select"),
         ["HideHintsBar"] = ("លាក់របារផ្លូវកាត់", "Hide Shortcut Hints"),
         ["HintsBarText"] = (
-            "Ctrl+N បង្ហាប់  •  Ctrl+E ពន្លា  •  Ctrl+T សាកល្បង  •  Ctrl+Shift+U អ៊ិនគ្រីប EXE  •  Ctrl+Shift+K បង្កើតពាក្យសម្ងាត់  •  Ctrl+Shift+C Checksum  •  F2 ប្តូរឈ្មោះ  •  F7 ថតថ្មី  •  Ctrl+, ការកំណត់  •  Ctrl+Shift+H លាក់របារ",
-            "Ctrl+N Add  •  Ctrl+E Extract  •  Ctrl+T Test  •  Ctrl+Shift+U Encrypt EXE  •  Ctrl+Shift+K Open Password  •  Ctrl+Shift+C Hash  •  F2 Rename  •  F7 New Folder  •  Ctrl+, Settings  •  Ctrl+Shift+H Hide Bar"),
+            "Ctrl+N បង្ហាប់  •  Ctrl+E ពន្លា  •  Ctrl+Shift+U អ៊ិនគ្រីប EXE  •  Ctrl+Shift+T ផ្ទាំងថ្មី  •  Ctrl+Shift+D ផ្ទាំងពីរ  •  Ctrl+, ការកំណត់  •  Ctrl+Shift+H លាក់របារ  •  Ctrl+Shift+? ផ្លូវកាត់",
+            "Ctrl+N Add  •  Ctrl+E Extract  •  Ctrl+Shift+U Encrypt EXE  •  Ctrl+Shift+T New Tab  •  Ctrl+Shift+D Dual Pane  •  Ctrl+, Settings  •  Ctrl+Shift+H Hide Bar  •  Ctrl+Shift+? Shortcuts"),
+        ["HintsBarCompactText"] = (
+            "Ctrl+N បង្ហាប់  •  Ctrl+E ពន្លា  •  Ctrl+Shift+U EXE  •  Ctrl+, ការកំណត់",
+            "Ctrl+N Add  •  Ctrl+E Extract  •  Ctrl+Shift+U EXE  •  Ctrl+, Settings"),
         ["EngineReady7z"] = ("ប្រព័ន្ធ 7-Zip + SharpCompress + .UZP + EXE រួចរាល់", "7-Zip + SharpCompress + .UZP + EXE Ready"),
         ["EngineReadyManaged"] = ("ប្រព័ន្ធ SharpCompress + .UZP + EXE រួចរាល់", "SharpCompress + .UZP + EXE Ready"),
+
+        // Banners & Ad-hoc Prompts
+        ["MsgUseExtract"] = ("សូមប្រើប៊ូតុង 'ពន្លា' ដើម្បីពន្លាឯកសារចេញពីបណ្ណសារនេះ។", "Use Extract to unpack files from this archive."),
+        ["MsgSelectArchiveExtract"] = ("សូមជ្រើសរើសឯកសារបង្ហាប់ (.7z, .zip, .rar, .tar, .uzp) ដើម្បីពន្លា។", "Select an archive (.7z, .zip, .rar, .tar, .uzp) to extract."),
+        ["MsgSelectArchiveTest"] = ("សូមជ្រើសរើសឯកសារបង្ហាប់ដើម្បីសាកល្បង។", "Select an archive to test."),
+        ["MsgSelectFileHash"] = ("សូមជ្រើសរើសឯកសារមួយដើម្បីគណនា CRC-32 / CRC-64 / MD5 / SHA។", "Select a file to compute CRC-32 / CRC-64 / MD5 / SHA-1 / SHA-256."),
+        ["MsgFolderNotFound"] = ("រកមិនឃើញថត៖", "Folder not found:"),
+        ["MsgOpenArchiveError"] = ("មិនអាចបើកឯកសារបង្ហាប់បានទេ៖", "Failed to open archive:"),
+        ["MsgEncryptorError"] = ("កំហុសផ្ទាំងអ៊ិនគ្រីប៖", "Encryptor dialog error:"),
+        ["NewFolderTitle"] = ("បង្កើតថតថ្មី", "New Folder"),
+        ["NewFolderPlaceholder"] = ("ឈ្មោះថតថ្មី...", "New folder name..."),
+        ["RenameTitle"] = ("ប្តូរឈ្មោះ", "Rename"),
+        ["PropName"] = ("ឈ្មោះ", "Name"),
+        ["PropPath"] = ("ទីតាំង", "Path"),
+        ["PropType"] = ("ប្រភេទ", "Type"),
+        ["PropSize"] = ("ទំហំ", "Size"),
+        ["PropModified"] = ("កែប្រែចុងក្រោយ", "Modified"),
+        ["TipAdd"] = ("បន្ថែម / បង្ហាប់ឯកសារ (Ctrl+N)", "Add / Compress (Ctrl+N)"),
+        ["TipExtract"] = ("ពន្លាឯកសារបង្ហាប់ (Ctrl+E)", "Extract Archive (Ctrl+E)"),
+        ["TipTest"] = ("សាកល្បងឯកសារបង្ហាប់ (Ctrl+T)", "Test Archive (Ctrl+T)"),
+        ["TipUzp"] = ("បង្ហាប់ និងអ៊ិនគ្រីបជា .uzp (AES-256-GCM)", "Compress & Encrypt to .uzp (AES-256-GCM)"),
+        ["TipEncryptExe"] = ("អ៊ិនគ្រីបឯកសារជា EXE (Ctrl+Shift+U)", "Universal File Encryptor to EXE (Ctrl+Shift+U)"),
+        ["TipOpenPw"] = ("បង្កើតពាក្យសម្ងាត់ដោះសោសម្រាប់ Machine ID (Ctrl+Shift+K)", "Generate Open Password for Machine ID (Ctrl+Shift+K)"),
 
         // Context Menu
         ["CtxOpen"] = ("បើក", "Open"),
@@ -73,6 +102,7 @@ public static class LocalizationService
         ["NavAbout"] = ("អំពីកម្មវិធី", "About"),
         ["LblLanguage"] = ("ភាសា / Language", "Language"),
         ["LblAppTheme"] = ("ពណ៌ផ្ទៃកម្មវិធី", "App Theme"),
+        ["LblColorPalette"] = ("ក្ដារលាយពណ៌ (14 Color Palettes)", "Color Palette (14 Built-in Palettes)"),
         ["ThemeSystem"] = ("តាមប្រព័ន្ធ (System Default)", "System Default"),
         ["ThemeDark"] = ("ងងឹត (Dark)", "Dark"),
         ["ThemeLight"] = ("ភ្លឺ (Light)", "Light"),
@@ -82,17 +112,26 @@ public static class LocalizationService
         ["LblPrimaryFont"] = ("ពុម្ពអក្សរចម្បង (Primary UI Font)", "Primary UI Font"),
         ["LblKhmerFont"] = ("ពុម្ពអក្សរខ្មែរជំនួយ (Khmer Fallback Font)", "Khmer Fallback Font"),
         ["LblFontSize"] = ("ទំហំអក្សរ", "Font Size"),
+        ["LblKhmerLineHeight"] = ("គម្លាតបន្ទាត់ខ្មែរ (Khmer Line Height)", "Khmer Line Height"),
+        ["LblKhmerPreview"] = ("ការមើលជាមុនអក្សរខ្មែរ (Live Preview)", "Live Khmer Preview"),
         ["KhmerInfoTitle"] = ("គាំទ្រយូនីកូដខ្មែរពេញលេញ", "Khmer Unicode & Coeng Subscript Verified"),
+        ["KhmerInfoFallbackTitle"] = ("ប្រើប្រាស់ពុម្ពអក្សរខ្មែរជំនួយ AgentosUI", "Bundled AgentosUI Khmer Fallback Active"),
         ["KhmerInfoMsg"] = ("គាំទ្រអក្សរខ្មែរ ក (U+1780), ្ (U+17D2), ែ (U+17C2), ០ (U+17E0) ជាមួយ AgentosUI។", "Glyph coverage active for ក (U+1780), ្ (U+17D2), ែ (U+17C2), ០ (U+17E0) using AgentosUI."),
         ["LblDefaultFormat"] = ("ទម្រង់បង្ហាប់លំនាំដើម", "Default Archive Format"),
         ["LblDefaultLevel"] = ("កម្រិតបង្ហាប់លំនាំដើម", "Default Compression Level"),
         ["LblCustom7z"] = ("ទីតាំង 7z.exe ផ្ទាល់ខ្លួន (ជាជម្រើស)", "Custom 7z.exe Path (optional)"),
         ["SevenZipTitle"] = ("ស្ថានភាពកម្មវិធី 7-Zip", "7-Zip Engine Status"),
+        ["SevenZipFoundPrefix"] = ("បានរកឃើញ 7z.exe នៅ៖", "Detected 7z.exe at:"),
+        ["SevenZipMissingMsg"] = ("រកមិនឃើញ 7z.exe — កំពុងប្រើប្រាស់ប្រព័ន្ធ SharpCompress & .UZP/SFX ភ្ជាប់មកស្រាប់។", "7z.exe not found — using built-in SharpCompress & .UZP/SFX engines."),
+        ["AccentBadge"] = ("ពណ៌សំខាន់", "Accent"),
         ["LblDefaultBinding"] = ("ការភ្ជាប់ផ្នែករឹងលំនាំដើម (Universal File Encryptor)", "Default Hardware Binding (Universal File Encryptor)"),
         ["ChkBios"] = ("System BIOS (Motherboard + BIOS + MachineGuid)", "System BIOS (Motherboard + BIOS + MachineGuid)"),
         ["ChkDisk"] = ("លេខសម្គាល់ថាសរឹង (Disk Drive Serial)", "Disk Drive Serial Number"),
+        ["ChkBiosShort"] = ("System BIOS", "System BIOS"),
+        ["ChkDiskShort"] = ("ថាសរឹង (Disk)", "Disk"),
         ["ChkBackupBak"] = ("បម្រុងទុកឯកសារដើមជា (*.bak) ជាលំនាំដើម", "Backup original files as (*.bak) by default"),
         ["LblThisPcId"] = ("លេខសម្គាល់ម៉ាស៊ីននេះ (ID Key Unlock):", "This PC's Machine ID (ID Key Unlock):"),
+        ["LblThisPcIdShort"] = ("ID ម៉ាស៊ីននេះ៖", "PC ID:"),
         ["AboutDesc"] = (
             "កម្មវិធីបង្ហាប់ឯកសារ C# + WinUI 3 ទំនើប គាំទ្រ 7z/ZIP/RAR/TAR/.UZP (AES-256-GCM), SFX និងអ៊ិនគ្រីបជា EXE ភ្ជាប់ BIOS កុំព្យូទ័រ។",
             "Modern C# + WinUI 3 Archive Manager, .UZP AES-256-GCM Vault, SFX Builder, and Universal-File-Encryptor (PC BIOS Binding EXE) built on the Agentech UI Blueprint."),
@@ -104,13 +143,13 @@ public static class LocalizationService
         ["TabConvert"] = ("បម្លែង និងអ៊ិនគ្រីប", "Convert & Encrypt"),
         ["TabCreatePw"] = ("បង្កើតពាក្យសម្ងាត់ដោះសោ", "Create Open Password"),
         ["TabSecurityCfg"] = ("ការកំណត់ផ្ទាំង និងសុវត្ថិភាព", "Dialog & Security Config"),
-        ["BtnChooseFiles"] = ("ជ្រើសរើសឯកសារដើម្បីអ៊ិនគ្រីប...", "Choose files to be encrypted..."),
+        ["BtnChooseFiles"] = ("ជ្រើសរើសឯកសារ...", "Choose files..."),
         ["BtnRemoveSelected"] = ("ដកធាតុដែលបានជ្រើស", "Remove selected"),
         ["BtnTestExe"] = ("សាកល្បង EXE", "Test Encrypted EXE"),
         ["BtnConvertEncrypt"] = ("បម្លែង និងអ៊ិនគ្រីប", "Convert and Encrypt"),
         ["LblEncKey"] = ("សោអ៊ិនគ្រីបពិសេស (Special Encryption Key)", "Special Encryption Key"),
         ["LblProductId"] = ("លេខសម្គាល់ផលិតផល (Product ID)", "Product ID (optional)"),
-        ["ChkBackupShort"] = ("បម្រុងទុកឯកសារដើម (*.bak)", "Backup original as (*.bak)"),
+        ["ChkBackupShort"] = ("បម្រុងទុកឯកសារដើម (*.bak)", "Backup original (*.bak)"),
         ["LblEncMode"] = ("ជ្រើសរើសរបៀបអ៊ិនគ្រីប (របៀបបើកឯកសារដែលបានអ៊ិនគ្រីប)", "Choose encryption mode (How encrypted files can be opened)"),
         ["ModeNonPc"] = ("មិនភ្ជាប់កុំព្យូទ័រ — ពាក្យសម្ងាត់តែមួយប្រើបានគ្រប់កុំព្យូទ័រ", "Non-PC-Binding, All computers, One password — One open password works on all computers."),
         ["ModePcBinding"] = ("ភ្ជាប់កុំព្យូទ័រ — មួយកុំព្យូទ័រ មួយពាក្យសម្ងាត់ (ការពារដោយ BIOS/Disk)", "PC-Binding, One computer, One password — Each computer needs its own open password (BIOS/Disk)."),
@@ -119,7 +158,7 @@ public static class LocalizationService
         ["LblBindingCard"] = ("ភ្ជាប់ឯកសារទៅកុំព្យូទ័រអ្នកប្រើប្រាស់ (ការពារដោយ BIOS)", "Encrypt file binding to user's computer (BIOS Protection)"),
         ["LblOutputExe"] = ("ទីតាំងរក្សាទុកឯកសារ EXE", "Output Encrypted EXE Path"),
         ["LblOutputIcon"] = ("ជ្រើសរើសរូបតំណាង EXE (លំនាំដើមប្រើរូបតំណាង UniZip)", "Assign output file icon (defaults to UniZip icon)"),
-        ["BtnDefaultIcon"] = ("ប្រើរូបតំណាងលំនាំដើម", "Load default icon"),
+        ["BtnDefaultIcon"] = ("រូបតំណាងលំនាំដើម", "Default icon"),
         ["KeygenHeading"] = ("បង្កើតពាក្យសម្ងាត់ដោះសោសម្រាប់អ្នកប្រើប្រាស់", "Create Open Password for Users"),
         ["KeygenKeyHeader"] = ("បញ្ចូលសោអ៊ិនគ្រីបពិសេស (Special Encryption Key) ដែលអ្នកបានប្រើ", "Enter the Special Encryption Key you used to encrypt the files"),
         ["KeygenFileIdHeader"] = ("បញ្ចូល File Key (ID Key Unlock) ដែលបង្ហាញពេលបើកឯកសារ EXE", "Enter the File Key (ID Key Unlock) shown when opening the encrypted EXE"),
@@ -135,6 +174,9 @@ public static class LocalizationService
         ["LblDialogTitle"] = ("ចំណងជើងផ្ទាំងដោះសោ", "Unlock Dialog Title"),
         ["LblDialogHint"] = ("សារណែនាំលើផ្ទាំងដោះសោ", "Unlock Dialog Instruction Message"),
         ["LblHwDiag"] = ("ព័ត៌មានផ្នែករឹងម៉ាស៊ីននេះ", "Local Hardware Binding Diagnostics"),
+        ["ValEncryptSelectFile"] = ("សូមជ្រើសរើសឯកសារ ឬថតយ៉ាងហោចណាស់មួយដើម្បីអ៊ិនគ្រីប។", "Please choose at least one file or folder to encrypt."),
+        ["MsgOpenPwGenerated"] = ("បានបង្កើតពាក្យសម្ងាត់ដោះសោរួចរាល់! សូមចម្លងផ្ញើទៅអ្នកប្រើប្រាស់។", "Open Password generated! Copy and send it to the user."),
+        ["MsgOpenPwCopied"] = ("បានចម្លងពាក្យសម្ងាត់ដោះសោទៅក្ដារតម្បៀតខ្ទាស់។", "Open Password copied to clipboard."),
 
         // Compress Dialog
         ["CompressTitle"] = ("បង្ហាប់ឯកសារ (7z / ZIP / TAR / UZP / SFX)", "Add to Archive"),
@@ -148,14 +190,36 @@ public static class LocalizationService
         ["BtnAddFiles"] = ("បន្ថែមឯកសារ...", "Add Files..."),
         ["BtnAddFolder"] = ("បន្ថែមថត...", "Add Folder..."),
         ["BtnClearAll"] = ("សម្អាតទាំងអស់", "Clear"),
-        ["LblDictSize"] = ("ទំហំវចនានុក្រម (Dictionary)", "Dictionary size"),
-        ["LblSplitVolumes"] = ("បំបែកជាផ្នែក (Split volumes)", "Split to volumes, size"),
+        ["LblDictSize"] = ("វចនានុក្រម", "Dictionary"),
+        ["LblSplitVolumes"] = ("បំបែកភាគ", "Split size"),
         ["LblArchivingOptions"] = ("ជម្រើសបង្ហាប់", "Archiving options"),
         ["ChkDeleteAfter"] = ("លុបឯកសារដើមក្រោយបង្ហាប់", "Delete files after archiving"),
         ["ChkCreateSfx"] = ("បង្កើតឯកសារ SFX (.exe)", "Create SFX archive"),
         ["ChkCreateSolid"] = ("បង្កើត Solid archive (7z)", "Create solid archive"),
         ["ChkTestAfter"] = ("សាកល្បងឯកសារក្រោយបង្ហាប់", "Test archived files"),
         ["BtnSendToEncryptExe"] = ("ផ្ញើទៅ Encrypt-EXE (ចាក់សោ PC)...", "Send to Encrypt-EXE (PC-Binding)..."),
+        ["ValAddAtLeastOne"] = ("សូមបន្ថែមឯកសារ ឬថតយ៉ាងហោចណាស់មួយដើម្បីបង្ហាប់។", "Please add at least one file or folder to archive."),
+        ["ValOutputPathRequired"] = ("សូមបញ្ចូលឈ្មោះ និងទីតាំងឯកសារបង្ហាប់។", "Please specify an output archive path."),
+        ["ValUzpPasswordRequired"] = ("ចាំបាច់ត្រូវបញ្ចូលពាក្យសម្ងាត់សម្រាប់ការអ៊ិនគ្រីប .uzp (AES-256-GCM)។", "A password is required for .uzp AES-256-GCM encryption."),
+        ["ValSplitInputsRequired"] = ("សូមបញ្ចូលឯកសារដើម និងទីតាំងលទ្ធផល។", "Please specify both source and output paths."),
+
+        // Hash / Split / Benchmark Dialogs
+        ["HashTitle"] = ("ពិនិត្យកូដសម្គាល់ឯកសារ (Checksum / Hash)", "Checksum / Hash"),
+        ["HashVerifyHeader"] = ("ផ្ទៀងផ្ទាត់ Hash (បិទភ្ជាប់កូដ Hash ដើម្បីប្រៀបធៀប)", "Verify / Compare Hash (paste expected hash)"),
+        ["HashMismatch"] = ("មិនត្រូវគ្នាជាមួយកូដ Hash ណាមួយទេ។", "Does not match any computed hash."),
+        ["SplitCombineTitle"] = ("បំបែក និងរួមបញ្ចូលឯកសារ (Split / Combine)", "Split & Combine Files"),
+        ["SplitSourceHeader"] = ("ឯកសារដើម (ឬ .001 សម្រាប់រួមបញ្ចូល)", "Source File (or .001 for Combine)"),
+        ["SplitOutputHeader"] = ("ថតរក្សាទុក (បំបែក) / ឯកសារលទ្ធផល (រួមបញ្ចូល)", "Output Folder (Split) / Output File (Combine)"),
+        ["SplitVolSizeHeader"] = ("ទំហំភាគនីមួយៗ", "Split Volume Size"),
+        ["BtnSplitFile"] = ("បំបែកឯកសារ", "Split File"),
+        ["BtnCombineVolumes"] = ("រួមបញ្ចូល (.001)", "Combine Volumes (.001)"),
+        ["BenchmarkTitle"] = ("វាស់ល្បឿនកុំព្យូទ័រ (UniZip Benchmark)", "UniZip Benchmark"),
+        ["BenchThreads"] = ("ចំនួន CPU Threads", "CPU Threads"),
+        ["BenchComp"] = ("ល្បឿនបង្ហាប់ (Compression)", "Compression Speed"),
+        ["BenchDecomp"] = ("ល្បឿនពន្លា (Decompression)", "Decompression Speed"),
+        ["BenchAes"] = ("ល្បឿនអ៊ិនគ្រីប AES-256-GCM", "AES-256-GCM Speed (.uzp / EXE)"),
+        ["BenchRating"] = ("ពិន្ទុសរុប (Rating)", "Total Rating"),
+        ["BenchRerun"] = ("សាកល្បងម្តងទៀត", "Run Again"),
 
         // Creating Archive Progress Window
         ["CreatingArchiveTitle"] = ("កំពុងបង្កើតឯកសារបង្ហាប់...", "Creating archive..."),
@@ -183,6 +247,11 @@ public static class LocalizationService
         ["ScEncryptExe"] = ("បើកកម្មវិធីអ៊ិនគ្រីបឯកសារជា EXE", "Open Universal File Encryptor (EXE)"),
         ["ScOpenPw"] = ("បើកផ្ទាំងបង្កើតពាក្យសម្ងាត់ដោះសោ", "Open Password Generator (File Key)"),
         ["ScTest"] = ("សាកល្បងភាពត្រឹមត្រូវនៃឯកសារបង្ហាប់", "Test archive integrity"),
+        ["ScNewTab"] = ("បើកផ្ទាំងថ្មី (New Tab)", "Open a new browser tab"),
+        ["ScCloseTab"] = ("បិទផ្ទាំងបច្ចុប្បន្ន (Close Tab)", "Close active tab"),
+        ["ScNextTab"] = ("ប្តូរទៅផ្ទាំងបន្ទាប់ / មុន", "Switch to next / previous tab"),
+        ["ScDualPane"] = ("បិទ/បើកផ្ទាំងពីរ (1×1 / 1×2 Dual Pane)", "Toggle Dual-Pane Split View (1×1 / 1×2)"),
+        ["ScZoom"] = ("ពង្រីក / បង្រួម / កំណត់ទំហំអក្សរឡើងវិញ", "Zoom UI font in / out / reset"),
         ["ScParent"] = ("ត្រឡប់ទៅថតមេ", "Navigate to parent folder"),
         ["ScRefresh"] = ("ផ្ទុកទិន្នន័យឡើងវិញ", "Refresh current view"),
         ["ScSettings"] = ("បើកការកំណត់ UniZip", "Open UniZip Settings"),
@@ -209,4 +278,19 @@ public static class LocalizationService
         lang == AppLanguage.Khmer
             ? $"បានជ្រើស {count} ធាតុសម្រាប់បង្ហាប់។"
             : $"{count} item(s) selected for compression.";
+
+    public static string FormatCopied(int count, AppLanguage lang) =>
+        lang == AppLanguage.Khmer
+            ? $"បានចម្លង {count} ធាតុ។"
+            : $"Copied {count} item(s).";
+
+    public static string FormatCut(int count, AppLanguage lang) =>
+        lang == AppLanguage.Khmer
+            ? $"បានកាត់ {count} ធាតុ។ ចុច Ctrl+V ក្នុងថតគោលដៅដើម្បីបិទភ្ជាប់។"
+            : $"Cut {count} item(s). Press Ctrl+V in target folder to paste.";
+
+    public static string FormatPasted(int count, AppLanguage lang) =>
+        lang == AppLanguage.Khmer
+            ? $"បានបិទភ្ជាប់ {count} ធាតុដោយជោគជ័យ។"
+            : $"Pasted {count} item(s).";
 }

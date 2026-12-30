@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using UniZip.App.Services;
 using UniZip.Core.Models;
@@ -13,14 +14,22 @@ public sealed partial class BenchmarkDialog : ContentDialog
     public BenchmarkDialog(AppLanguage lang)
     {
         InitializeComponent();
-        TitleText.Text = lang == AppLanguage.Khmer ? "វាស់ល្បឿនកុំព្យូទ័រ (UniZip Benchmark)" : "UniZip Benchmark";
+        TitleText.Text = LocalizationService.Get("BenchmarkTitle", lang);
         CloseButtonText = LocalizationService.Get("CloseModal", lang);
-        LblThreads.Text = lang == AppLanguage.Khmer ? "ចំនួន CPU Threads" : "CPU Threads";
-        LblComp.Text = lang == AppLanguage.Khmer ? "ល្បឿនបង្ហាប់ (Compression)" : "Compression Speed";
-        LblDecomp.Text = lang == AppLanguage.Khmer ? "ល្បឿនពន្លា (Decompression)" : "Decompression Speed";
-        LblAes.Text = lang == AppLanguage.Khmer ? "ល្បឿនអ៊ិនគ្រីប AES-256-GCM" : "AES-256-GCM Speed (.uzp / EXE)";
-        LblRating.Text = lang == AppLanguage.Khmer ? "ពិន្ទុសរុប (Rating)" : "Total Rating";
-        RerunBtn.Content = lang == AppLanguage.Khmer ? "សាកល្បងម្តងទៀត" : "Run Again";
+        AutomationProperties.SetName(ModalCloseButton, LocalizationService.Get("CloseModal", lang));
+        LblThreads.Text = LocalizationService.Get("BenchThreads", lang);
+        LblComp.Text = LocalizationService.Get("BenchComp", lang);
+        LblDecomp.Text = LocalizationService.Get("BenchDecomp", lang);
+        LblAes.Text = LocalizationService.Get("BenchAes", lang);
+        LblRating.Text = LocalizationService.Get("BenchRating", lang);
+        RerunBtn.Content = LocalizationService.Get("BenchRerun", lang);
+
+        var mono = ThemeService.BuildMonoFontFamily();
+        ThreadsValue.FontFamily = mono;
+        CompValue.FontFamily = mono;
+        DecompValue.FontFamily = mono;
+        AesValue.FontFamily = mono;
+        RatingValue.FontFamily = mono;
 
         Loaded += async (_, _) => await RunAsync();
         Closed += (_, _) => _cts.Cancel();

@@ -3,14 +3,18 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using UniZip.App.Helpers;
 using UniZip.App.Services;
 using UniZip.Core.Models;
+using Windows.UI.ViewManagement;
+using WinRT.Interop;
 
 namespace UniZip.App.Dialogs;
 
 public sealed partial class ArchiveProgressWindow : Window
 {
     private readonly UniZipSettings _settings;
+    private readonly UISettings _uiSettings = new();
     private readonly ArchivePauseController _pauseController = new();
     private readonly CancellationTokenSource _cts = new();
     private readonly Stopwatch _sw = new();
@@ -25,24 +29,27 @@ public sealed partial class ArchiveProgressWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarDragRegion);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(480, 390));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(490, 410));
 
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.IsResizable = false;
             presenter.IsMaximizable = false;
         }
+        ModalWindowHelper.ApplyRoundedWindowCorners(WindowNative.GetWindowHandle(this));
 
         string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "UniZip.ico");
         if (File.Exists(iconPath))
             AppWindow.SetIcon(iconPath);
 
-        RootGrid.RequestedTheme = settings.ThemeMode switch
-        {
-            AppThemeMode.Dark => ElementTheme.Dark,
-            AppThemeMode.Light => ElementTheme.Light,
-            _ => ElementTheme.Default
-        };
+        _uiSettings.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyTheme);
+        ApplyTheme();
+
+        var mono = ThemeService.BuildMonoFontFamily();
+        ElapsedValueText.FontFamily = mono;
+        TimeLeftValueText.FontFamily = mono;
+        RatioValueText.FontFamily = mono;
+        ProcessedValueText.FontFamily = mono;
 
         AppLanguage lang = settings.Language;
         string title = titleOverride ?? LocalizationService.Get("CreatingArchiveTitle", lang);
@@ -76,6 +83,12 @@ public sealed partial class ArchiveProgressWindow : Window
             }
             _pauseController.Dispose();
         };
+    }
+
+    private void ApplyTheme()
+    {
+        ThemeService.ApplyToWindow(this, RootGrid, _settings, _uiSettings);
+        ModalWindowHelper.ApplyRoundedWindowCorners(WindowNative.GetWindowHandle(this));
     }
 
     public async Task<ArchiveOperationResult> RunOperationAsync(
@@ -187,17 +200,15 @@ public sealed partial class ArchiveProgressWindow : Window
 
         AppLanguage lang = _settings.Language;
         var pwBox = new PasswordBox { PlaceholderText = LocalizationService.Get("PasswordPlaceholder", lang) };
-        var dlg = new ContentDialog
-        {
-            Title = title,
-            Content = pwBox,
-            PrimaryButtonText = LocalizationService.Get("UnlockBtn", lang),
-            CloseButtonText = LocalizationService.Get("Cancel", lang),
-            DefaultButton = ContentDialogButton.Primary,
-            CornerRadius = new CornerRadius(16),
-            XamlRoot = RootGrid.XamlRoot,
-            RequestedTheme = RootGrid.RequestedTheme
-        };
+        var dlg = ModalWindowHelper.CreateRoundedDialog(
+            RootGrid,
+            _settings,
+            title,
+            pwBox,
+            primaryButtonText: LocalizationService.Get("UnlockBtn", lang),
+            closeButtonText: LocalizationService.Get("Cancel", lang),
+            iconGlyph: "\uE72E");
+
         _sw.Stop();
         bool ok = await dlg.ShowAsync() == ContentDialogResult.Primary;
         _sw.Start();

@@ -1,25 +1,34 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
 using UniZip.App.Dialogs;
+using UniZip.App.Helpers;
 using UniZip.App.Services;
 using UniZip.Core.Models;
 using UniZip.Core.Services;
 using Windows.Graphics;
+using Windows.System;
+using Windows.UI.ViewManagement;
 using WinRT.Interop;
 
 namespace UniZip.App;
 
 /// <summary>
-/// Frame-free WinUI 3 host used when UniZip is launched from the File Explorer context menu for
-/// "Add to archive...", "Encrypt to .uzp..." and "Encrypt to EXE...".
-/// The native title bar and window frame are removed, and only the rounded dialog content is shown.
+/// Standalone native Windows 11 rounded Mica window host used when UniZip is launched from the
+/// File Explorer context menu for "Add to archive...", "Encrypt to .uzp..." and "Encrypt to EXE...".
+/// Uses OverlappedPresenter.SetBorderAndTitleBar(true, false) + DWMWA_WINDOW_CORNER_PREFERENCE (DWMWCP_ROUND)
+/// so the window has crisp native rounded corners, drop shadow, Mica backdrop, and header dragging
+/// without any square corner bleed or native caption buttons overlapping the modal close button.
 /// </summary>
 public sealed partial class DialogHostWindow : Window
 {
     private readonly UniZipSettings _settings;
+    private readonly UISettings _uiSettings = new();
     private readonly List<string> _paths;
     private readonly string _action;
     private FrameworkElement? _currentView;
+    private double _desiredWidthDip = 680;
+    private double _desiredHeightDip = 660;
     private SizeInt32 _lastSize;
 
     private nint Hwnd => WindowNative.GetWindowHandle(this);
@@ -31,26 +40,23 @@ public sealed partial class DialogHostWindow : Window
         _paths = [.. paths];
         _action = action;
 
-        RootGrid.RequestedTheme = settings.ThemeMode switch
-        {
-            AppThemeMode.Dark => ElementTheme.Dark,
-            AppThemeMode.Light => ElementTheme.Light,
-            _ => ElementTheme.Default
-        };
-
-        // Pure WinUI 3 window chrome setup: no native title bar, no border, no resize frame.
+        // Native Windows 11 border + rounded corners without the standard title bar or caption buttons.
         ExtendsContentIntoTitleBar = true;
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            presenter.SetBorderAndTitleBar(false, false);
+            presenter.SetBorderAndTitleBar(true, false);
             presenter.IsResizable = false;
             presenter.IsMaximizable = false;
             presenter.IsMinimizable = false;
         }
+        ModalWindowHelper.ApplyRoundedWindowCorners(Hwnd);
 
         string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "UniZip.ico");
         if (File.Exists(iconPath))
             AppWindow.SetIcon(iconPath);
+
+        _uiSettings.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyTheme);
+        ApplyTheme();
 
         RootGrid.Loaded += (_, _) =>
         {
@@ -64,10 +70,20 @@ public sealed partial class DialogHostWindow : Window
             ShowCompressView();
     }
 
+    private void ApplyTheme()
+    {
+        ThemeService.ApplyToWindow(this, RootGrid, _settings, _uiSettings);
+        ModalWindowHelper.ApplyRoundedWindowCorners(Hwnd);
+        if (_currentView != null)
+        {
+            _currentView.RequestedTheme = RootGrid.RequestedTheme;
+        }
+    }
+
     private void ShowCompressView()
     {
         ArchiveFormat? fmt = _action == "compress-uzp" ? ArchiveFormat.Uzp : null;
-        var view = new CompressDialogView(Hwnd, _paths, _settings, fmt);
+        var view = new CompressDialogView(Hwnd, _paths, _settings, fmt, isStandaloneWindow: true);
         view.CloseRequested += (_, _) => Close();
         view.Completed += async (_, _) =>
         {
@@ -84,66 +100,59 @@ public sealed partial class DialogHostWindow : Window
         };
 
         Title = LocalizationService.Get("CompressTitle", _settings.Language);
-        AttachView(view);
+        _desiredWidthDip = 716;
+        _desiredHeightDip = 720;
+        AttachView(view, view.TitleBarDragRegion);
     }
 
     private void ShowEncryptorView(List<string> paths)
     {
-        var view = new EncryptorDialogView(Hwnd, _settings, paths, openPasswordTabFirst: false);
+        var view = new EncryptorDialogView(Hwnd, _settings, paths, openPasswordTabFirst: false, isStandaloneWindow: true);
         view.CloseRequested += (_, _) => Close();
 
         Title = LocalizationService.Get("EncryptorTitle", _settings.Language);
-        AttachView(view);
+        _desiredWidthDip = 856;
+        _desiredHeightDip = 735;
+        AttachView(view, view.TitleBarDragRegion);
     }
 
-    private void AttachView(FrameworkElement view)
+    private void AttachView(FrameworkElement view, FrameworkElement dragRegion)
     {
         _currentView = view;
-        CardBorder.Child = view;
-
-        if (view is CompressDialogView compressView)
-            SetTitleBar(compressView.TitleBarDragRegion);
-        else if (view is EncryptorDialogView encryptorView)
-            SetTitleBar(encryptorView.TitleBarDragRegion);
+        view.RequestedTheme = RootGrid.RequestedTheme;
+        ModalHost.Content = view;
+        ModalWindowHelper.AttachDragRegion(dragRegion, Hwnd);
 
         FitToContent();
         RootGrid.Focus(FocusState.Programmatic);
     }
 
-    private void OnEscapeInvoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    private void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        args.Handled = true;
-        Close();
+        if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            Close();
+        }
     }
 
     private void FitToContent()
     {
         if (_currentView == null) return;
 
-        // Measure the dialog content without constraining it to the current window size,
-        // so a wrong initial physical-pixel size can never shrink the dialog permanently.
-        _currentView.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-
-        double w = !double.IsNaN(_currentView.Width) ? _currentView.Width : _currentView.DesiredSize.Width;
-        double h = !double.IsNaN(_currentView.Height) ? _currentView.Height : _currentView.DesiredSize.Height;
-        if (double.IsNaN(w) || double.IsNaN(h) || w <= 0 || h <= 0) return;
-
         double scale = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
-        int targetW = (int)Math.Ceiling((w + 2) * scale);
-        int targetH = (int)Math.Ceiling((h + 2) * scale);
-        if (targetW == _lastSize.Width && targetH == _lastSize.Height) return;
-        ResizeAndCenter(w + 2, h + 2);
-    }
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
+        double maxWorkW = (area.Width / scale) - 48;
+        double maxWorkH = (area.Height / scale) - 48;
 
-    private void ResizeAndCenter(double widthDip, double heightDip)
-    {
-        // AppWindow works in physical pixels while WinUI 3 layout uses DIPs.
-        double scale = RootGrid.XamlRoot?.RasterizationScale ?? 1.0;
-        var area = DisplayArea.Primary.WorkArea;
-        int w = Math.Min((int)Math.Ceiling(widthDip * scale), area.Width);
-        int h = Math.Min((int)Math.Ceiling(heightDip * scale), area.Height);
+        double targetDipW = Math.Min(_desiredWidthDip, Math.Max(520, maxWorkW));
+        double targetDipH = Math.Min(_desiredHeightDip, Math.Max(480, maxWorkH));
+
+        int w = Math.Min((int)Math.Ceiling(targetDipW * scale), area.Width);
+        int h = Math.Min((int)Math.Ceiling(targetDipH * scale), area.Height);
         if (w <= 0 || h <= 0) return;
 
+        if (w == _lastSize.Width && h == _lastSize.Height) return;
         _lastSize = new SizeInt32(w, h);
         AppWindow.Resize(_lastSize);
         AppWindow.Move(new PointInt32(

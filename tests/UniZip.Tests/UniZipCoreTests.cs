@@ -362,4 +362,29 @@ public sealed class UniZipCoreTests : IDisposable
             Assert.True(Directory.EnumerateFiles(outDir, "ex?.bin", SearchOption.AllDirectories).Count() == 2);
         }
     }
+
+    [Fact]
+    public void ColorPalettes_Provide_14_Valid_BuiltIn_Palettes_And_Settings_Defaults()
+    {
+        Assert.Equal(14, ColorPalettes.All.Count);
+        Assert.Equal(14, ColorPalettes.All.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        foreach (var palette in ColorPalettes.All)
+        {
+            Assert.StartsWith("#", palette.AccentHex);
+            Assert.StartsWith("#", palette.SurfaceHex);
+            Assert.Equal(8, palette.SwatchHexes.Length);
+            Assert.All(palette.SwatchHexes, hex => Assert.StartsWith("#", hex));
+        }
+
+        Assert.Equal("Nord Frost", ColorPalettes.Resolve("nord frost").Name);
+        Assert.Equal(ColorPalettes.DefaultPaletteName, ColorPalettes.Resolve("nonexistent").Name);
+
+        var defaults = new UniZipSettings();
+        Assert.Equal(AppLanguage.Khmer, defaults.Language);
+        Assert.Equal(AppThemeMode.System, defaults.ThemeMode);
+        Assert.Equal(ColorPalettes.DefaultPaletteName, defaults.ColorPaletteName);
+        Assert.Equal(1.45, defaults.KhmerLineHeight);
+        Assert.Equal(12, defaults.FontSize);
+    }
 }

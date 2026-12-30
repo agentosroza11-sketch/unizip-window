@@ -1,11 +1,11 @@
 ---
-name: agentech-winui3-ui
-description: Design and build modern C# + WinUI 3 desktop applications using the  / Agentech UI blueprint: Mica shell with rounded modals and right-side close button, sidebar Settings, WinUI 3 System/Dark/Light app theme syncing, 14 built-in color palettes, Khmer (default) & English localization, toggleable rounded shortcut hints bar, custom bundled Khmer+Nerd Font, Windows 11 File Explorer App Extensions (IExplorerCommand + Sparse Package MSIX), Agentech/AgentOS copyright metadata, and x64/ARM64 Inno Setup + GitHub Actions auto-release packaging.
+name: agentosui-winui3-ui
+description: Design and build modern C# + WinUI 3 desktop applications using the UniShell / Agentech UI blueprint: Mica shell with rounded modals and right-side close button, sidebar Settings, WinUI 3 System/Dark/Light app theme syncing, 14 built-in color palettes, Khmer (default) & English localization, toggleable rounded shortcut hints bar, custom bundled Khmer+Nerd Font, Windows 11 File Explorer App Extensions (IExplorerCommand + Sparse Package MSIX), Agentech/AgentOS copyright metadata, and x64/ARM64 Inno Setup + GitHub Actions auto-release packaging.
 ---
 
-# WinUI 3 UI Blueprint Skill
+# UniShell WinUI 3 UI Blueprint Skill
 
-Use this skill when creating a new **C# + WinUI 3** desktop app or adding new UI screens, dialogs, themes, shortcuts, localization, or Windows 11 integrations following the ** / Agentech** design standard.
+Use this skill when creating a new **C# + WinUI 3** desktop app or adding new UI screens, dialogs, themes, shortcuts, localization, or Windows 11 integrations following the **UniShell / Agentech** design standard.
 
 ---
 
@@ -33,7 +33,7 @@ Use this skill when creating a new **C# + WinUI 3** desktop app or adding new UI
   ExtendsContentIntoTitleBar = true;
   SetTitleBar(TitleBarDragRegion);
   AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 760));
-  string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", ".ico");
+  string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "UniShell.ico");
   if (File.Exists(iconPath)) AppWindow.SetIcon(iconPath);
   ```
 - **Multi-Pane Grid in One Tab (`Rows × Cols`):**
@@ -57,21 +57,18 @@ Always support three modes (`AppThemeMode.System`, `AppThemeMode.Dark`, `AppThem
    ```
 3. Inside `SettingsDialog`, update `this.RequestedTheme` immediately when `AppThemeCombo` changes so the dialog live-previews Light/Dark before clicking **Apply**.
 4. Sync `AppWindow.TitleBar` caption button foreground/hover/pressed colors for Light vs Dark, and subscribe to `UISettings.ColorValuesChanged` so `System Default` reacts live when Windows changes theme.
-5. **Built-in Color Palettes (14 Themes):**
-   - ` Dark`, `Angkor Night (Khmer Gold)`, `Catppuccin Mocha`, `Catppuccin Latte`, `Gruvbox Dark`, `Tokyo Night`, `Rosé Pine`, `Dracula`, `Nord`, `One Dark`, `Night Owl`, `Solarized Dark`, `Solarized Light`, ` Light`.
 
 ---
 
 ## 4. Rounded Sidebar Settings Modal Blueprint
 
 Structure `SettingsDialog.xaml` as a 2-column `Grid` (`180px` left sidebar + `*` right content area):
-
 - **Left Sidebar (`CornerRadius="12"`):**
   - Navigation `ListView` items: **Appearance**, **Fonts & Khmer**, **Oh My Posh** (or app-specific integrations), **Editor / Tools**, **About**.
   - Footer **Language Switcher Button** (`ភាសា៖ ខ្មែរ` / `Lang: English`) synced with the Appearance language `ComboBox`.
 - **Right Content Area:**
   - **Appearance:** Language selector, App Theme (`System Default`/`Dark`/`Light`), Terminal/Editor Color Theme with live 8-dot ANSI swatch preview card, Cursor Style.
-  - **Fonts & Khmer:** Primary Monospace/Nerd Font, Khmer Fallback Font (defaulting to bundled `Mono-Khmer.ttf` / `AgentosUI`), Font Size, Khmer Line Height (`1.45` default so stacked Coeng subscripts never clip), native `InfoBar` glyph coverage verification (`ក` `U+1780`, Coeng `្` `U+17D2`, `ែ` `U+17C2`, `០` `U+17E0`), and live Khmer sample preview.
+  - **Fonts & Khmer:** Primary Monospace/Nerd Font, Khmer Fallback Font (defaulting to bundled `UniShellMono-Khmer.ttf` / `AgentosUI`), Font Size, Khmer Line Height (`1.45` default so stacked Coeng subscripts never clip), native `InfoBar` glyph coverage verification (`ក` `U+1780`, Coeng `្` `U+17D2`, `ែ` `U+17C2`, `០` `U+17E0`), and live Khmer sample preview.
   - **About:** App version, architecture summary, and Copyright card.
 
 ---
@@ -98,9 +95,8 @@ Structure `SettingsDialog.xaml` as a 2-column `Grid` (`180px` left sidebar + `*`
 ## 6. Windows 11 App Extensions (File Explorer Context Menu)
 
 To appear in **Windows 11 Settings → App extensions** AND the main right-click context menu:
-
 1. **CLI `--cwd "<dir>"` Support:** Parse `--cwd` (or bare folder path) in `App.xaml.cs` and pass it into `MainWindow` → `TerminalView` → `ConPtySession.Start(..., workingDirectory)`.
-2. **Native COM `IExplorerCommand` DLL (`src/.ShellExtension/`):**
+2. **Native COM `IExplorerCommand` DLL (`src/UniShell.ShellExtension/`):**
    - Implement `IExplorerCommand` (`GetTitle`, `GetIcon`, `GetToolTip`, `GetCanonicalName`, `GetState`, `Invoke`, `GetFlags`) + `IClassFactory` + `DllGetClassObject` + `DllCanUnloadNow`.
    - Compile natively for both `x64` and `arm64` (`clang++` with `-static-libgcc -static-libstdc++` or MSVC `cl.exe /MT /LD`).
 3. **Sparse Package (`AppxManifest.xml` → `.msix`):**
@@ -114,10 +110,9 @@ To appear in **Windows 11 Settings → App extensions** AND the main right-click
 ## 7. Copyright & Branding Standard
 
 Apply consistently across every project, modal, and installer:
-
 - **`.csproj` metadata:**
   ```xml
-  <Product></Product>
+  <Product>UniShell</Product>
   <Version>1.1.0</Version>
   <Company>agentech</Company>
   <Authors>agentos</Authors>
@@ -135,7 +130,7 @@ Apply consistently across every project, modal, and installer:
 ## 8. Packaging & CI Auto-Release Checklist
 
 - Publish self-contained Release builds for both `win-x64` and `win-arm64` (`dotnet publish -c Release -r <rid> --self-contained true`).
-- Bundle `Assets\.ico`, `Assets\.png`, and `Assets\Fonts\*.ttf`.
-- Compile Inno Setup `.exe` installers (`-Setup-<ver>-win-x64.exe` & `win-arm64.exe`) + portable `.zip` archives.
+- Bundle `Assets\UniShell.ico`, `Assets\UniShell.png`, and `Assets\Fonts\*.ttf`.
+- Compile Inno Setup `.exe` installers (`UniShell-Setup-<ver>-win-x64.exe` & `win-arm64.exe`) + portable `.zip` archives.
 - Automate builds & GitHub Releases in `.github/workflows/release.yml` on push to `main` or `v*` tags using `softprops/action-gh-release@v2`.
 - After any WinUI 3 UI change: run `dotnet build`, `dotnet test`, and launch the app to verify a real, responsive top-level window.

@@ -1,17 +1,16 @@
-using System.Collections.ObjectModel;
 using System.Diagnostics;
-using Microsoft.UI;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using UniZip.App.Controls;
 using UniZip.App.Dialogs;
+using UniZip.App.Helpers;
 using UniZip.App.Services;
 using UniZip.Core.Models;
 using UniZip.Core.Services;
 using Windows.Storage.Pickers;
 using Windows.System;
-using Windows.UI;
 using Windows.UI.ViewManagement;
 using WinRT.Interop;
 
@@ -19,18 +18,27 @@ namespace UniZip.App;
 
 public sealed partial class MainWindow : Window
 {
+    private sealed class TabWorkspaceState
+    {
+        public required Grid ContainerGrid { get; init; }
+        public required List<BrowserPaneControl> Panes { get; init; }
+        public required BrowserPaneControl ActivePane { get; set; }
+    }
+
     private readonly UniZipSettings _settings;
     private readonly UISettings _uiSettings = new();
-    private readonly ObservableCollection<FileSystemItem> _visibleItems = [];
-    private List<FileSystemItem> _allItems = [];
     private ArchiveService _archiveService;
 
-    private string? _currentDirectory;
-    private string? _currentArchivePath;
-    private string? _currentArchivePassword;
     private List<string> _clipboardPaths = [];
     private bool _clipboardIsCut;
     private CancellationTokenSource? _toastCts;
+    private bool _isCompactWidth;
+    private bool _startupExecuted;
+
+    private TabWorkspaceState? CurrentTabState =>
+        (WorkspaceTabs.SelectedItem as TabViewItem)?.Tag as TabWorkspaceState;
+
+    private BrowserPaneControl? ActivePane => CurrentTabState?.ActivePane;
 
     public MainWindow(IReadOnlyList<string>? initialPaths = null, string? startupAction = null)
     {
@@ -41,195 +49,285 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarDragRegion);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 760));
+        ModalWindowHelper.ApplyRoundedWindowCorners(GetHwnd());
 
         string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "UniZip.ico");
         if (File.Exists(iconPath))
             AppWindow.SetIcon(iconPath);
 
-        FileBrowserList.ItemsSource = _visibleItems;
         _uiSettings.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyTheme);
+
+        // Create initial tab
+        string? firstPath = initialPaths?.FirstOrDefault();
+        string? initialDir = null;
+        string? initialArchive = null;
+        if (!string.IsNullOrWhiteSpace(firstPath) && Directory.Exists(firstPath))
+            initialDir = firstPath;
+        else if (!string.IsNullOrWhiteSpace(firstPath) && File.Exists(firstPath) && ArchiveService.IsArchiveFile(firstPath) && (startupAction == null || startupAction == "open"))
+        {
+            initialDir = Path.GetDirectoryName(firstPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            initialArchive = firstPath;
+        }
+        else if (!string.IsNullOrWhiteSpace(firstPath) && File.Exists(firstPath))
+            initialDir = Path.GetDirectoryName(firstPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+
+        CreateNewTab(initialDir);
 
         ApplyTheme();
         ApplyLocalization();
         UpdateEngineStatus();
-
         ShortcutHintsBar.Visibility = _settings.ShowShortcutHintsBar ? Visibility.Visible : Visibility.Collapsed;
 
-        string? firstPath = initialPaths?.FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(firstPath) && Directory.Exists(firstPath))
-            NavigateToDirectory(firstPath);
-        else if (!string.IsNullOrWhiteSpace(firstPath) && File.Exists(firstPath) && ArchiveService.IsArchiveFile(firstPath) && (startupAction == null || startupAction == "open"))
+        if (!string.IsNullOrEmpty(initialArchive) || (initialPaths != null && initialPaths.Count > 0 && !string.IsNullOrWhiteSpace(startupAction) && startupAction != "open"))
         {
-            NavigateToDirectory(Path.GetDirectoryName(firstPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
-            WindowRootGrid.Loaded += async (_, _) => await OpenArchiveAsync(firstPath);
-        }
-        else if (!string.IsNullOrWhiteSpace(firstPath) && File.Exists(firstPath))
-            NavigateToDirectory(Path.GetDirectoryName(firstPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop));
-        else
-            NavigateToComputerRoot();
-
-        if (initialPaths != null && initialPaths.Count > 0 && !string.IsNullOrWhiteSpace(startupAction) && startupAction != "open")
-        {
-            var capturedPaths = initialPaths.ToList();
-            WindowRootGrid.Loaded += async (_, _) => await ExecuteStartupActionAsync(capturedPaths, startupAction);
-        }
-    }
-
-    private async Task ExecuteStartupActionAsync(List<string> targetPaths, string action)
-    {
-        if (targetPaths.Count == 0) return;
-        string targetPath = targetPaths[0];
-        switch (action)
-        {
-            case "compress":
-                await OpenCompressDialogWithPathsAsync(targetPaths, null);
-                break;
-            case "compress-uzp":
-                await OpenCompressDialogWithPathsAsync(targetPaths, ArchiveFormat.Uzp);
-                break;
-            case "encrypt-exe":
-                await OpenEncryptorWithPathsAsync(targetPaths, openPasswordTabFirst: false);
-                break;
-            case "quick-7z":
-            case "quick-zip":
+            var capturedPaths = initialPaths?.ToList() ?? [];
+            WindowRootGrid.Loaded += async (_, _) =>
             {
-                bool isZip = action == "quick-zip";
-                string dir = Path.GetDirectoryName(targetPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-                string baseName = targetPaths.Count == 1
-                    ? (Directory.Exists(targetPath)
-                        ? Path.GetFileName(targetPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-                        : Path.GetFileNameWithoutExtension(targetPath))
-                    : Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                if (string.IsNullOrWhiteSpace(baseName)) baseName = "Archive";
-                string outArc = Path.Combine(dir, baseName + (isZip ? ".zip" : ".7z"));
-                var opts = new CompressOptions
-                {
-                    InputPaths = targetPaths,
-                    OutputPath = outArc,
-                    Format = isZip ? ArchiveFormat.Zip : ArchiveFormat.SevenZip,
-                    Level = _settings.DefaultCompressionLevel
-                };
-                var res = await RunCreateArchiveWithProgressAsync(opts);
-                ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
-                OnRefreshClick(this, new RoutedEventArgs());
-                break;
-            }
-            case "extract":
-                await ExtractSpecificArchiveAsync(targetPath, null);
-                break;
-            case "extract-here":
-            {
-                string dir = Path.GetDirectoryName(targetPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-                await ExtractSpecificArchiveAsync(targetPath, dir);
-                break;
-            }
-            case "extract-smart":
-            {
-                string dir = Path.GetDirectoryName(targetPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-                string? pw = null;
-                if (targetPath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase))
-                {
-                    pw = await PromptPasswordAsync($"Decrypt {Path.GetFileName(targetPath)}");
-                    if (pw == null) return;
-                }
-                var res = await _archiveService.ExtractSmartAsync(targetPath, dir, pw, propagateMotw: true);
-                ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
-                OnRefreshClick(this, new RoutedEventArgs());
-                break;
-            }
-            case "hash":
-                if (File.Exists(targetPath))
-                    await ShowHashDialogAsync(targetPath);
-                break;
-            case "extract-folder":
-            {
-                string dir = Path.GetDirectoryName(targetPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-                string folderName = Path.GetFileNameWithoutExtension(targetPath);
-                await ExtractSpecificArchiveAsync(targetPath, Path.Combine(dir, folderName));
-                break;
-            }
-            case "test":
-            {
-                string? pw = null;
-                if (targetPath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase))
-                {
-                    pw = await PromptPasswordAsync($"Test {Path.GetFileName(targetPath)}");
-                    if (pw == null) return;
-                }
-                var res = await _archiveService.TestArchiveAsync(targetPath, pw);
-                ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
-                break;
-            }
+                if (_startupExecuted) return;
+                _startupExecuted = true;
+                if (!string.IsNullOrEmpty(initialArchive) && ActivePane != null)
+                    await OpenArchiveInPaneAsync(ActivePane, initialArchive);
+                if (capturedPaths.Count > 0 && !string.IsNullOrWhiteSpace(startupAction) && startupAction != "open")
+                    await ExecuteStartupActionAsync(capturedPaths, startupAction);
+            };
         }
-    }
-
-    private async Task ExtractSpecificArchiveAsync(string archivePath, string? destinationDir)
-    {
-        if (string.IsNullOrEmpty(destinationDir))
-        {
-            var folderPicker = new FolderPicker();
-            folderPicker.FileTypeFilter.Add("*");
-            InitializeWithWindow.Initialize(folderPicker, GetHwnd());
-            var folder = await folderPicker.PickSingleFolderAsync();
-            if (folder == null) return;
-            destinationDir = folder.Path;
-        }
-
-        string? pw = _currentArchivePassword;
-        if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(pw))
-        {
-            pw = await PromptPasswordAsync($"Decrypt {Path.GetFileName(archivePath)}");
-            if (pw == null) return;
-        }
-
-        var res = await _archiveService.ExtractArchiveAsync(archivePath, destinationDir, pw);
-        ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
-        OnRefreshClick(this, new RoutedEventArgs());
     }
 
     private nint GetHwnd() => WindowNative.GetWindowHandle(this);
 
-    private void ApplyTheme()
+    private TabViewItem CreateNewTab(string? initialDirectory = null)
     {
-        ElementTheme theme = _settings.ThemeMode switch
+        var grid = new Grid { Padding = new Thickness(2, 4, 2, 2), ColumnSpacing = 8 };
+        var pane = CreatePane(initialDirectory);
+
+        var state = new TabWorkspaceState
         {
-            AppThemeMode.Dark => ElementTheme.Dark,
-            AppThemeMode.Light => ElementTheme.Light,
-            _ => ElementTheme.Default
+            ContainerGrid = grid,
+            Panes = [pane],
+            ActivePane = pane
         };
 
-        WindowRootGrid.RequestedTheme = theme;
-        ShortcutHintsBar.RequestedTheme = theme;
-        if (ItemContextMenu != null)
-            ItemContextMenu.OverlayInputPassThroughElement = FileBrowserList;
-
-        string primary = string.IsNullOrWhiteSpace(_settings.PrimaryFont) ? "AgentosUI" : _settings.PrimaryFont;
-        string fallback = string.IsNullOrWhiteSpace(_settings.KhmerFallbackFont) ? "Leelawadee UI" : _settings.KhmerFallbackFont;
-        FileBrowserList.FontFamily = new Microsoft.UI.Xaml.Media.FontFamily($"{primary}, {fallback}, Leelawadee UI, Segoe UI");
-        FileBrowserList.FontSize = _settings.FontSize <= 0 ? 10 : _settings.FontSize;
-
-        bool isDark = theme == ElementTheme.Dark ||
-                      (theme == ElementTheme.Default && IsSystemDark());
-
-        ThemeToggleIcon.Glyph = isDark ? "\uE706" : "\uE708";
-
-        var titleBar = AppWindow.TitleBar;
-        if (titleBar != null)
+        var tab = new TabViewItem
         {
-            titleBar.ButtonBackgroundColor = Colors.Transparent;
-            titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-            titleBar.ButtonForegroundColor = isDark ? Colors.White : Colors.Black;
-            titleBar.ButtonHoverForegroundColor = isDark ? Colors.White : Colors.Black;
-            titleBar.ButtonHoverBackgroundColor = isDark
-                ? Color.FromArgb(24, 255, 255, 255)
-                : Color.FromArgb(20, 0, 0, 0);
+            Header = pane.GetDisplayTitle(),
+            IconSource = new FontIconSource { Glyph = "\uE8B7" },
+            Content = grid,
+            Tag = state
+        };
+
+        RebuildTabLayout(tab, state);
+        WorkspaceTabs.TabItems.Add(tab);
+        WorkspaceTabs.SelectedItem = tab;
+        UpdateDualPaneIndicator();
+        return tab;
+    }
+
+    private BrowserPaneControl CreatePane(string? initialDirectory = null)
+    {
+        var pane = new BrowserPaneControl(_settings);
+        pane.UpdateEngineService(_archiveService);
+        pane.ApplySettings(_settings, WindowRootGrid.RequestedTheme);
+        pane.SetCompactMode(_isCompactWidth);
+
+        if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+            pane.NavigateToDirectory(initialDirectory);
+
+        pane.Activated += (_, _) => SetActivePane(pane);
+        pane.LocationChanged += (_, _) =>
+        {
+            SyncTabHeaders();
+            UpdateSelectionStatus();
+        };
+        pane.SelectionStateChanged += (_, _) => UpdateSelectionStatus();
+        pane.ClosePaneRequested += (_, _) => ClosePane(pane);
+        pane.OpenItemRequested += async (_, item) => await OpenItemInPaneAsync(pane, item);
+        pane.OpenArchiveRequested += async (_, path) => await OpenArchiveInPaneAsync(pane, path);
+        pane.FilesDropped += async (_, paths) => await HandleFilesDroppedAsync(pane, paths);
+        pane.BannerRequested += (_, msg) => ShowBanner(msg.Severity, msg.Message);
+        pane.ContextActionRequested += (_, action) => DispatchPaneContextAction(pane, action);
+        return pane;
+    }
+
+    private void RebuildTabLayout(TabViewItem tab, TabWorkspaceState state)
+    {
+        var grid = state.ContainerGrid;
+        grid.Children.Clear();
+        grid.ColumnDefinitions.Clear();
+
+        bool isMulti = state.Panes.Count > 1;
+        for (int i = 0; i < state.Panes.Count; i++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var pane = state.Panes[i];
+            Grid.SetColumn(pane, i);
+            pane.SetMultiPaneState(isMulti, ReferenceEquals(pane, state.ActivePane));
+            pane.SetCompactMode(_isCompactWidth || isMulti);
+            grid.Children.Add(pane);
+        }
+
+        tab.Header = state.ActivePane.GetDisplayTitle();
+        UpdateDualPaneIndicator();
+    }
+
+    private void SetActivePane(BrowserPaneControl pane)
+    {
+        foreach (TabViewItem tab in WorkspaceTabs.TabItems.OfType<TabViewItem>())
+        {
+            if (tab.Tag is TabWorkspaceState state && state.Panes.Contains(pane))
+            {
+                state.ActivePane = pane;
+                bool isMulti = state.Panes.Count > 1;
+                foreach (var p in state.Panes)
+                    p.SetMultiPaneState(isMulti, ReferenceEquals(p, pane));
+                tab.Header = pane.GetDisplayTitle();
+                UpdateSelectionStatus();
+                break;
+            }
         }
     }
 
-    private bool IsSystemDark()
+    private void ClosePane(BrowserPaneControl pane)
     {
-        Color bg = _uiSettings.GetColorValue(UIColorType.Background);
-        return (bg.R + bg.G + bg.B) < 384;
+        foreach (TabViewItem tab in WorkspaceTabs.TabItems.OfType<TabViewItem>())
+        {
+            if (tab.Tag is TabWorkspaceState state && state.Panes.Contains(pane))
+            {
+                if (state.Panes.Count <= 1) return;
+                state.Panes.Remove(pane);
+                if (ReferenceEquals(state.ActivePane, pane))
+                    state.ActivePane = state.Panes[0];
+                RebuildTabLayout(tab, state);
+                UpdateSelectionStatus();
+                break;
+            }
+        }
+    }
+
+    private void ToggleDualPaneForCurrentTab()
+    {
+        if (WorkspaceTabs.SelectedItem is not TabViewItem tab || tab.Tag is not TabWorkspaceState state)
+            return;
+
+        if (state.Panes.Count == 1)
+        {
+            string? seedDir = state.ActivePane.CurrentDirectory;
+            var second = CreatePane(seedDir);
+            state.Panes.Add(second);
+            state.ActivePane = second;
+        }
+        else
+        {
+            while (state.Panes.Count > 1)
+                state.Panes.RemoveAt(state.Panes.Count - 1);
+            state.ActivePane = state.Panes[0];
+        }
+        RebuildTabLayout(tab, state);
+        UpdateSelectionStatus();
+    }
+
+    private void UpdateDualPaneIndicator()
+    {
+        bool isSplit = (CurrentTabState?.Panes.Count ?? 1) > 1;
+        DualPaneText.Text = isSplit ? "1×2" : "1×1";
+    }
+
+    private IEnumerable<BrowserPaneControl> EnumerateAllPanes()
+    {
+        foreach (TabViewItem tab in WorkspaceTabs.TabItems.OfType<TabViewItem>())
+        {
+            if (tab.Tag is TabWorkspaceState state)
+            {
+                foreach (var p in state.Panes)
+                    yield return p;
+            }
+        }
+    }
+
+    private void SyncTabHeaders()
+    {
+        foreach (TabViewItem tab in WorkspaceTabs.TabItems.OfType<TabViewItem>())
+        {
+            if (tab.Tag is TabWorkspaceState state)
+                tab.Header = state.ActivePane.GetDisplayTitle();
+        }
+    }
+
+    private void DispatchPaneContextAction(BrowserPaneControl pane, string action)
+    {
+        SetActivePane(pane);
+        var args = new RoutedEventArgs();
+        switch (action)
+        {
+            case "open": OnOpenSelectedClick(this, args); break;
+            case "add": OnAddClick(this, args); break;
+            case "uzp": OnCompressUzpClick(this, args); break;
+            case "encrypt-exe": OnEncryptExeClick(this, args); break;
+            case "extract": OnExtractClick(this, args); break;
+            case "extract-smart": OnExtractSmartClick(this, args); break;
+            case "test": OnTestClick(this, args); break;
+            case "hash": OnHashClick(this, args); break;
+            case "split": OnSplitCombineClick(this, args); break;
+            case "rename": OnRenameClick(this, args); break;
+            case "copy": OnCopyClick(this, args); break;
+            case "cut": OnCutClick(this, args); break;
+            case "delete": OnDeleteClick(this, args); break;
+            case "info": OnInfoClick(this, args); break;
+        }
+    }
+
+    private void OnAddTabButtonClick(TabView sender, object args) => CreateNewTab(ActivePane?.CurrentDirectory);
+
+    private void OnTabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
+    {
+        if (WorkspaceTabs.TabItems.Count <= 1)
+        {
+            ActivePane?.NavigateToComputerRoot();
+            return;
+        }
+        WorkspaceTabs.TabItems.Remove(args.Tab);
+        UpdateDualPaneIndicator();
+        UpdateSelectionStatus();
+    }
+
+    private void OnTabSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        UpdateDualPaneIndicator();
+        UpdateSelectionStatus();
+    }
+
+    private void OnToggleDualPaneClick(object sender, RoutedEventArgs e) => ToggleDualPaneForCurrentTab();
+
+    private void OnWindowRootSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        bool compact = e.NewSize.Width < 760;
+        if (compact == _isCompactWidth) return;
+        _isCompactWidth = compact;
+
+        foreach (TabViewItem tab in WorkspaceTabs.TabItems.OfType<TabViewItem>())
+        {
+            if (tab.Tag is TabWorkspaceState state)
+            {
+                bool isMulti = state.Panes.Count > 1;
+                foreach (var p in state.Panes)
+                    p.SetCompactMode(compact || isMulti);
+            }
+        }
+        UpdateHintsBarText();
+    }
+
+    private void ApplyTheme()
+    {
+        var uiFont = ThemeService.BuildUiFontFamily(_settings);
+        WindowRootGrid.Resources["ContentControlThemeFontFamily"] = uiFont;
+
+        ThemeService.ApplyToWindow(this, WindowRootGrid, _settings, _uiSettings);
+        ShortcutHintsBar.RequestedTheme = WindowRootGrid.RequestedTheme;
+
+        bool isDark = ThemeService.IsEffectiveDark(_settings.ThemeMode, _uiSettings);
+        ThemeToggleIcon.Glyph = isDark ? "\uE706" : "\uE708";
+
+        foreach (var pane in EnumerateAllPanes())
+            pane.ApplySettings(_settings, WindowRootGrid.RequestedTheme);
     }
 
     private void ApplyLocalization()
@@ -238,6 +336,14 @@ public sealed partial class MainWindow : Window
         Title = "UniZip";
         TitleBarAppText.Text = LocalizationService.Get("AppTitle", lang);
         LangToggleText.Text = LocalizationService.Get("LangToggle", lang);
+
+        AutomationProperties.SetName(DualPaneButton, LocalizationService.Get("DualPaneToggle", lang));
+        AutomationProperties.SetName(LangToggleButton, LocalizationService.Get("SwitchLanguageA11y", lang));
+        AutomationProperties.SetName(ThemeToggleButton, LocalizationService.Get("ThemeToggle", lang));
+        AutomationProperties.SetName(ShortcutsButton, LocalizationService.Get("Help", lang));
+        AutomationProperties.SetName(SettingsButton, LocalizationService.Get("Settings", lang));
+        AutomationProperties.SetName(HideHintsBarButton, LocalizationService.Get("HideHintsBar", lang));
+
         AddBarBtn.Label = LocalizationService.Get("Add", lang);
         ExtractBarBtn.Label = LocalizationService.Get("Extract", lang);
         TestBarBtn.Label = LocalizationService.Get("Test", lang);
@@ -249,6 +355,12 @@ public sealed partial class MainWindow : Window
         OpenPasswordBarBtn.Label = LocalizationService.Get("OpenPassword", lang);
         CompressUzpBarBtn.Label = LocalizationService.Get("UzpArchive", lang);
         OpenItemBarBtn.Label = LocalizationService.Get("Open", lang);
+        ToolTipService.SetToolTip(AddBarBtn, LocalizationService.Get("TipAdd", lang));
+        ToolTipService.SetToolTip(ExtractBarBtn, LocalizationService.Get("TipExtract", lang));
+        ToolTipService.SetToolTip(TestBarBtn, LocalizationService.Get("TipTest", lang));
+        ToolTipService.SetToolTip(CompressUzpBarBtn, LocalizationService.Get("TipUzp", lang));
+        ToolTipService.SetToolTip(EncryptExeBarBtn, LocalizationService.Get("TipEncryptExe", lang));
+        ToolTipService.SetToolTip(OpenPasswordBarBtn, LocalizationService.Get("TipOpenPw", lang));
         HashBarBtn.Label = LocalizationService.Get("CtxHash", lang);
         SplitCombineBarBtn.Label = LocalizationService.Get("CtxSplit", lang);
         BenchmarkBarBtn.Label = LocalizationService.Get("CtxBenchmark", lang);
@@ -256,199 +368,43 @@ public sealed partial class MainWindow : Window
         RenameBarBtn.Label = LocalizationService.Get("CtxRename", lang);
         SettingsBarBtn.Label = LocalizationService.Get("Settings", lang);
         ShortcutsBarBtn.Label = LocalizationService.Get("Help", lang);
-        SearchBox.PlaceholderText = LocalizationService.Get("SearchPlaceholder", lang);
-        NameColHeader.Text = LocalizationService.Get("ColName", lang);
-        SizeColHeader.Text = LocalizationService.Get("ColSize", lang);
-        PackedColHeader.Text = LocalizationService.Get("ColPacked", lang);
-        ModifiedColHeader.Text = LocalizationService.Get("ColModified", lang);
-        TypeColHeader.Text = LocalizationService.Get("ColType", lang);
-        HintsBarText.Text = LocalizationService.Get("HintsBarText", lang);
 
-        // Context Menu
-        CtxOpenItem.Text = LocalizationService.Get("CtxOpen", lang);
-        CtxAddArchiveItem.Text = LocalizationService.Get("CtxAddArchive", lang);
-        CtxCompressUzpItem.Text = LocalizationService.Get("CtxCompressUzp", lang);
-        CtxEncryptExeItem.Text = LocalizationService.Get("CtxEncryptExe", lang);
-        CtxExtractItem.Text = LocalizationService.Get("CtxExtract", lang);
-        CtxExtractSmartItem.Text = LocalizationService.Get("CtxExtractSmart", lang);
-        CtxTestItem.Text = LocalizationService.Get("CtxTest", lang);
-        CtxHashItem.Text = LocalizationService.Get("CtxHash", lang);
-        CtxSplitItem.Text = LocalizationService.Get("CtxSplit", lang);
-        CtxRenameItem.Text = LocalizationService.Get("CtxRename", lang);
-        CtxCopyItem.Text = LocalizationService.Get("Copy", lang);
-        CtxCutItem.Text = LocalizationService.Get("Cut", lang);
-        CtxDeleteItem.Text = LocalizationService.Get("Delete", lang);
-        CtxPropertiesItem.Text = LocalizationService.Get("CtxProperties", lang);
+        foreach (var pane in EnumerateAllPanes())
+            pane.ApplyLocalization();
 
-        if (string.IsNullOrEmpty(_currentDirectory) && string.IsNullOrEmpty(_currentArchivePath))
-            AddressBox.Text = LocalizationService.Get("Computer", lang);
-
+        SyncTabHeaders();
+        UpdateHintsBarText();
         UpdateEngineStatus();
         UpdateSelectionStatus();
+    }
+
+    private void UpdateHintsBarText()
+    {
+        HintsBarText.Text = LocalizationService.Get(
+            _isCompactWidth ? "HintsBarCompactText" : "HintsBarText",
+            _settings.Language);
     }
 
     private void UpdateEngineStatus()
     {
         _archiveService = new ArchiveService(_settings.Custom7zPath);
+        foreach (var pane in EnumerateAllPanes())
+            pane.UpdateEngineService(_archiveService);
+
         string? sz = _archiveService.FindSevenZipExecutable();
         EngineStatusText.Text = sz != null
             ? LocalizationService.Get("EngineReady7z", _settings.Language)
             : LocalizationService.Get("EngineReadyManaged", _settings.Language);
     }
 
-    private void NavigateToComputerRoot()
-    {
-        _currentDirectory = null;
-        _currentArchivePath = null;
-        _currentArchivePassword = null;
-        AddressBox.Text = LocalizationService.Get("Computer", _settings.Language);
-
-        var list = new List<FileSystemItem>();
-
-        foreach (var drive in DriveInfo.GetDrives().Where(d => d.IsReady))
-        {
-            list.Add(new FileSystemItem
-            {
-                Name = $"{drive.Name.TrimEnd('\\')} ({drive.VolumeLabel})",
-                FullPath = drive.RootDirectory.FullName,
-                IsDirectory = true,
-                IsDrive = true,
-                Size = drive.TotalSize,
-                TypeDescription = drive.DriveType.ToString(),
-                IconGlyph = "\uEDA2"
-            });
-        }
-
-        AddQuickFolder(list, "Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "\uE8A5");
-        AddQuickFolder(list, "Desktop", Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "\uE7F4");
-        AddQuickFolder(list, "Downloads", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), "\uE896");
-
-        SetItems(list);
-    }
-
-    private static void AddQuickFolder(List<FileSystemItem> list, string label, string path, string glyph)
-    {
-        if (Directory.Exists(path))
-        {
-            list.Add(new FileSystemItem
-            {
-                Name = label,
-                FullPath = path,
-                IsDirectory = true,
-                TypeDescription = "System Folder",
-                IconGlyph = glyph
-            });
-        }
-    }
-
-    private void NavigateToDirectory(string dirPath)
-    {
-        if (!Directory.Exists(dirPath))
-        {
-            ShowBanner(InfoBarSeverity.Warning, $"Folder not found: {dirPath}");
-            return;
-        }
-
-        _currentDirectory = dirPath;
-        _currentArchivePath = null;
-        _currentArchivePassword = null;
-        AddressBox.Text = dirPath;
-
-        var list = new List<FileSystemItem>();
-        try
-        {
-            foreach (string sub in Directory.EnumerateDirectories(dirPath).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
-            {
-                var di = new DirectoryInfo(sub);
-                list.Add(new FileSystemItem
-                {
-                    Name = di.Name,
-                    FullPath = di.FullName,
-                    IsDirectory = true,
-                    Modified = di.LastWriteTime,
-                    TypeDescription = "Folder",
-                    IconGlyph = "\uE8B7"
-                });
-            }
-
-            foreach (string file in Directory.EnumerateFiles(dirPath).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
-            {
-                var fi = new FileInfo(file);
-                bool isArc = ArchiveService.IsArchiveFile(fi.FullName);
-                bool isUzp = fi.Extension.Equals(".uzp", StringComparison.OrdinalIgnoreCase);
-                list.Add(new FileSystemItem
-                {
-                    Name = fi.Name,
-                    FullPath = fi.FullName,
-                    IsArchive = isArc,
-                    IsEncrypted = isUzp,
-                    Size = fi.Length,
-                    Modified = fi.LastWriteTime,
-                    TypeDescription = isUzp ? "UZP Encrypted Archive" : isArc ? $"{fi.Extension.TrimStart('.').ToUpperInvariant()} Archive" : $"{fi.Extension.TrimStart('.').ToUpperInvariant()} File",
-                    IconGlyph = isUzp ? "\uE72E" : isArc ? "\uE7B8" : "\uE8A5"
-                });
-            }
-        }
-        catch (Exception ex)
-        {
-            ShowBanner(InfoBarSeverity.Error, ex.Message);
-        }
-
-        SetItems(list);
-    }
-
-    private async Task OpenArchiveAsync(string archivePath)
-    {
-        string? password = null;
-        if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase))
-        {
-            password = await PromptPasswordAsync($"Unlock {Path.GetFileName(archivePath)}");
-            if (password == null) return;
-        }
-
-        try
-        {
-            var entries = await Task.Run(() => _archiveService.ListArchiveEntries(archivePath, password));
-            _currentArchivePath = archivePath;
-            _currentArchivePassword = password;
-            _currentDirectory = Path.GetDirectoryName(archivePath);
-            AddressBox.Text = archivePath;
-            SetItems(entries);
-        }
-        catch (Exception ex)
-        {
-            ShowBanner(InfoBarSeverity.Error, $"Failed to open archive: {ex.Message}");
-        }
-    }
-
-    private void SetItems(List<FileSystemItem> items)
-    {
-        _allItems = items;
-        ApplyFilter();
-    }
-
-    private void ApplyFilter()
-    {
-        string q = SearchBox?.Text?.Trim() ?? string.Empty;
-        _visibleItems.Clear();
-        foreach (var item in _allItems)
-        {
-            if (string.IsNullOrEmpty(q) || item.Name.Contains(q, StringComparison.OrdinalIgnoreCase))
-                _visibleItems.Add(item);
-        }
-        UpdateSelectionStatus();
-    }
-
     private void UpdateSelectionStatus()
     {
-        SelectionStatusText.Text = LocalizationService.FormatSelected(
-            FileBrowserList.SelectedItems.Count,
-            _visibleItems.Count,
-            _settings.Language);
+        int selected = ActivePane?.SelectedCount ?? 0;
+        int total = ActivePane?.VisibleCount ?? 0;
+        SelectionStatusText.Text = LocalizationService.FormatSelected(selected, total, _settings.Language);
     }
 
-    private List<FileSystemItem> GetSelectedItems() =>
-        FileBrowserList.SelectedItems.OfType<FileSystemItem>().ToList();
+    private List<FileSystemItem> GetSelectedItems() => ActivePane?.GetSelectedItems() ?? [];
 
     private void ShowBanner(InfoBarSeverity severity, string message)
     {
@@ -477,51 +433,54 @@ public sealed partial class MainWindow : Window
     private async Task<string?> PromptPasswordAsync(string title)
     {
         var pwBox = new PasswordBox { PlaceholderText = LocalizationService.Get("PasswordPlaceholder", _settings.Language) };
-        var dlg = new ContentDialog
-        {
-            Title = title,
-            Content = pwBox,
-            PrimaryButtonText = LocalizationService.Get("UnlockBtn", _settings.Language),
-            CloseButtonText = LocalizationService.Get("Cancel", _settings.Language),
-            DefaultButton = ContentDialogButton.Primary,
-            CornerRadius = new CornerRadius(16),
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        var dlg = ModalWindowHelper.CreateRoundedDialog(
+            WindowRootGrid,
+            _settings,
+            title,
+            pwBox,
+            primaryButtonText: LocalizationService.Get("UnlockBtn", _settings.Language),
+            closeButtonText: LocalizationService.Get("Cancel", _settings.Language),
+            iconGlyph: "\uE72E");
         return await dlg.ShowAsync() == ContentDialogResult.Primary ? pwBox.Password : null;
     }
 
-    // --- Event Handlers ---
-
-    private async void OnFileListDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    private async Task OpenArchiveInPaneAsync(BrowserPaneControl pane, string archivePath)
     {
-        if (FileBrowserList.SelectedItem is not FileSystemItem item) return;
-        await OpenItemAsync(item);
+        string? password = null;
+        if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase))
+        {
+            password = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(archivePath)}");
+            if (password == null) return;
+        }
+
+        try
+        {
+            var entries = await Task.Run(() => _archiveService.ListArchiveEntries(archivePath, password));
+            pane.ShowArchiveEntries(archivePath, password, entries);
+        }
+        catch (Exception ex)
+        {
+            ShowBanner(InfoBarSeverity.Error, $"{LocalizationService.Get("MsgOpenArchiveError", _settings.Language)} {ex.Message}");
+        }
     }
 
-    private async void OnOpenSelectedClick(object sender, RoutedEventArgs e)
-    {
-        if (FileBrowserList.SelectedItem is FileSystemItem item)
-            await OpenItemAsync(item);
-    }
-
-    private async Task OpenItemAsync(FileSystemItem item)
+    private async Task OpenItemInPaneAsync(BrowserPaneControl pane, FileSystemItem item)
     {
         if (item.IsArchiveEntry)
         {
-            ShowBanner(InfoBarSeverity.Informational, "Use Extract to unpack files from this archive.");
+            ShowBanner(InfoBarSeverity.Informational, LocalizationService.Get("MsgUseExtract", _settings.Language));
             return;
         }
 
         if (item.IsDirectory)
         {
-            NavigateToDirectory(item.FullPath);
+            pane.NavigateToDirectory(item.FullPath);
             return;
         }
 
         if (item.IsArchive)
         {
-            await OpenArchiveAsync(item.FullPath);
+            await OpenArchiveInPaneAsync(pane, item.FullPath);
             return;
         }
 
@@ -538,74 +497,137 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnFileListSelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateSelectionStatus();
-
-    private void OnFileListDragOver(object sender, DragEventArgs e)
+    private async Task HandleFilesDroppedAsync(BrowserPaneControl pane, List<string> paths)
     {
-        if (e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
-            e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
-    }
-
-    private async void OnFileListDrop(object sender, DragEventArgs e)
-    {
-        if (!e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems))
-            return;
-
-        var items = await e.DataView.GetStorageItemsAsync();
-        var paths = items.Select(i => i.Path).Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
-        if (paths.Count == 0) return;
-
         if (paths.Count == 1 && File.Exists(paths[0]) && ArchiveService.IsArchiveFile(paths[0]))
         {
-            await OpenArchiveAsync(paths[0]);
+            await OpenArchiveInPaneAsync(pane, paths[0]);
             return;
         }
-
         await OpenCompressDialogWithPathsAsync(paths, null);
     }
 
-    private void OnSearchTextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
+    // --- Startup Explorer Actions ---
 
-    private void OnUpClick(object sender, RoutedEventArgs e)
+    private async Task ExecuteStartupActionAsync(List<string> targetPaths, string action)
     {
-        if (!string.IsNullOrEmpty(_currentArchivePath))
+        if (targetPaths.Count == 0) return;
+        string targetPath = targetPaths[0];
+        switch (action)
         {
-            string? dir = Path.GetDirectoryName(_currentArchivePath);
-            if (!string.IsNullOrEmpty(dir)) NavigateToDirectory(dir);
-            else NavigateToComputerRoot();
-            return;
+            case "compress":
+                await OpenCompressDialogWithPathsAsync(targetPaths, null);
+                break;
+            case "compress-uzp":
+                await OpenCompressDialogWithPathsAsync(targetPaths, ArchiveFormat.Uzp);
+                break;
+            case "encrypt-exe":
+                await OpenEncryptorWithPathsAsync(targetPaths, openPasswordTabFirst: false);
+                break;
+            case "quick-7z":
+            case "quick-zip":
+            {
+                bool isZip = action == "quick-zip";
+                string trimmedTarget = targetPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string dir = Path.GetDirectoryName(trimmedTarget) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+                string baseName = targetPaths.Count == 1
+                    ? (Directory.Exists(targetPath)
+                        ? Path.GetFileName(trimmedTarget)
+                        : Path.GetFileNameWithoutExtension(trimmedTarget))
+                    : Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (string.IsNullOrWhiteSpace(baseName)) baseName = "Archive";
+                string outArc = Path.Combine(dir, baseName + (isZip ? ".zip" : ".7z"));
+                var opts = new CompressOptions
+                {
+                    InputPaths = targetPaths,
+                    OutputPath = outArc,
+                    Format = isZip ? ArchiveFormat.Zip : ArchiveFormat.SevenZip,
+                    Level = _settings.DefaultCompressionLevel
+                };
+                var res = await RunCreateArchiveWithProgressAsync(opts);
+                ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
+                ActivePane?.Refresh();
+                break;
+            }
+            case "extract":
+                await ExtractSpecificArchiveAsync(targetPath, null);
+                break;
+            case "extract-here":
+            {
+                string dir = Path.GetDirectoryName(targetPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+                await ExtractSpecificArchiveAsync(targetPath, dir);
+                break;
+            }
+            case "extract-smart":
+            {
+                string dir = Path.GetDirectoryName(targetPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+                string? pw = null;
+                if (targetPath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase))
+                {
+                    pw = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(targetPath)}");
+                    if (pw == null) return;
+                }
+                var res = await _archiveService.ExtractSmartAsync(targetPath, dir, pw, propagateMotw: true);
+                ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
+                ActivePane?.Refresh();
+                break;
+            }
+            case "hash":
+                if (File.Exists(targetPath))
+                    await ShowHashDialogAsync(targetPath);
+                break;
+            case "extract-folder":
+            {
+                string dir = Path.GetDirectoryName(targetPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+                string folderName = Path.GetFileNameWithoutExtension(targetPath);
+                await ExtractSpecificArchiveAsync(targetPath, Path.Combine(dir, folderName));
+                break;
+            }
+            case "test":
+            {
+                string? pw = null;
+                if (targetPath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase))
+                {
+                    pw = await PromptPasswordAsync($"{LocalizationService.Get("Test", _settings.Language)} {Path.GetFileName(targetPath)}");
+                    if (pw == null) return;
+                }
+                var res = await _archiveService.TestArchiveAsync(targetPath, pw);
+                ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
+                break;
+            }
+        }
+    }
+
+    private async Task ExtractSpecificArchiveAsync(string archivePath, string? destinationDir)
+    {
+        if (string.IsNullOrEmpty(destinationDir))
+        {
+            var folderPicker = new FolderPicker();
+            folderPicker.FileTypeFilter.Add("*");
+            InitializeWithWindow.Initialize(folderPicker, GetHwnd());
+            var folder = await folderPicker.PickSingleFolderAsync();
+            if (folder == null) return;
+            destinationDir = folder.Path;
         }
 
-        if (string.IsNullOrEmpty(_currentDirectory))
-            return;
+        string? pw = ActivePane?.CurrentArchivePassword;
+        if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(pw))
+        {
+            pw = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(archivePath)}");
+            if (pw == null) return;
+        }
 
-        DirectoryInfo? parent = Directory.GetParent(_currentDirectory);
-        if (parent != null) NavigateToDirectory(parent.FullName);
-        else NavigateToComputerRoot();
+        var res = await _archiveService.ExtractArchiveAsync(archivePath, destinationDir, pw);
+        ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
+        ActivePane?.Refresh();
     }
 
-    private void OnComputerClick(object sender, RoutedEventArgs e) => NavigateToComputerRoot();
+    // --- Toolbar & Action Handlers ---
 
-    private void OnRefreshClick(object sender, RoutedEventArgs e)
+    private async void OnOpenSelectedClick(object sender, RoutedEventArgs e)
     {
-        if (!string.IsNullOrEmpty(_currentArchivePath))
-            _ = OpenArchiveAsync(_currentArchivePath);
-        else if (!string.IsNullOrEmpty(_currentDirectory))
-            NavigateToDirectory(_currentDirectory);
-        else
-            NavigateToComputerRoot();
-    }
-
-    private void OnAddressBoxKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key != VirtualKey.Enter) return;
-        string target = AddressBox.Text.Trim();
-        if (Directory.Exists(target))
-            NavigateToDirectory(target);
-        else if (File.Exists(target) && ArchiveService.IsArchiveFile(target))
-            _ = OpenArchiveAsync(target);
-        else
-            NavigateToComputerRoot();
+        if (ActivePane?.PrimarySelectedItem is FileSystemItem item)
+            await OpenItemInPaneAsync(ActivePane, item);
     }
 
     private async void OnAddClick(object sender, RoutedEventArgs e) => await OpenCompressDialogAsync(null);
@@ -620,11 +642,8 @@ public sealed partial class MainWindow : Window
 
     private async Task OpenCompressDialogWithPathsAsync(List<string> paths, ArchiveFormat? overrideFormat)
     {
-        var dlg = new CompressDialog(GetHwnd(), paths, _settings, overrideFormat)
-        {
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        var dlg = new CompressDialog(GetHwnd(), paths, _settings, overrideFormat);
+        ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
 
         await dlg.ShowAsync();
         if (dlg.SwitchToEncryptExe)
@@ -637,7 +656,7 @@ public sealed partial class MainWindow : Window
         {
             var res = await RunCreateArchiveWithProgressAsync(dlg.ResultOptions);
             ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
-            OnRefreshClick(this, new RoutedEventArgs());
+            ActivePane?.Refresh();
         }
     }
 
@@ -652,10 +671,10 @@ public sealed partial class MainWindow : Window
 
     private async void OnExtractClick(object sender, RoutedEventArgs e)
     {
-        string? archivePath = _currentArchivePath ?? GetSelectedItems().FirstOrDefault(i => i.IsArchive)?.FullPath;
+        string? archivePath = ActivePane?.CurrentArchivePath ?? GetSelectedItems().FirstOrDefault(i => i.IsArchive)?.FullPath;
         if (string.IsNullOrEmpty(archivePath))
         {
-            ShowBanner(InfoBarSeverity.Warning, "Select an archive (.7z, .zip, .rar, .tar, .uzp) to extract.");
+            ShowBanner(InfoBarSeverity.Warning, LocalizationService.Get("MsgSelectArchiveExtract", _settings.Language));
             return;
         }
 
@@ -665,30 +684,31 @@ public sealed partial class MainWindow : Window
         var folder = await folderPicker.PickSingleFolderAsync();
         if (folder == null) return;
 
-        string? pw = _currentArchivePassword;
+        string? pw = ActivePane?.CurrentArchivePassword;
         if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(pw))
         {
-            pw = await PromptPasswordAsync($"Decrypt {Path.GetFileName(archivePath)}");
+            pw = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(archivePath)}");
             if (pw == null) return;
         }
 
         var res = await _archiveService.ExtractArchiveAsync(archivePath, folder.Path, pw);
         ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
+        ActivePane?.Refresh();
     }
 
     private async void OnTestClick(object sender, RoutedEventArgs e)
     {
-        string? archivePath = _currentArchivePath ?? GetSelectedItems().FirstOrDefault(i => i.IsArchive)?.FullPath;
+        string? archivePath = ActivePane?.CurrentArchivePath ?? GetSelectedItems().FirstOrDefault(i => i.IsArchive)?.FullPath;
         if (string.IsNullOrEmpty(archivePath))
         {
-            ShowBanner(InfoBarSeverity.Warning, "Select an archive to test.");
+            ShowBanner(InfoBarSeverity.Warning, LocalizationService.Get("MsgSelectArchiveTest", _settings.Language));
             return;
         }
 
-        string? pw = _currentArchivePassword;
+        string? pw = ActivePane?.CurrentArchivePassword;
         if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(pw))
         {
-            pw = await PromptPasswordAsync($"Test {Path.GetFileName(archivePath)}");
+            pw = await PromptPasswordAsync($"{LocalizationService.Get("Test", _settings.Language)} {Path.GetFileName(archivePath)}");
             if (pw == null) return;
         }
 
@@ -701,7 +721,7 @@ public sealed partial class MainWindow : Window
         _clipboardPaths = GetSelectedItems().Where(i => !i.IsArchiveEntry && !i.IsDrive).Select(i => i.FullPath).ToList();
         _clipboardIsCut = false;
         if (_clipboardPaths.Count > 0)
-            ShowBanner(InfoBarSeverity.Informational, $"Copied {_clipboardPaths.Count} item(s).");
+            ShowBanner(InfoBarSeverity.Informational, LocalizationService.FormatCopied(_clipboardPaths.Count, _settings.Language));
     }
 
     private void OnCutClick(object sender, RoutedEventArgs e)
@@ -709,12 +729,13 @@ public sealed partial class MainWindow : Window
         _clipboardPaths = GetSelectedItems().Where(i => !i.IsArchiveEntry && !i.IsDrive).Select(i => i.FullPath).ToList();
         _clipboardIsCut = true;
         if (_clipboardPaths.Count > 0)
-            ShowBanner(InfoBarSeverity.Informational, $"Cut {_clipboardPaths.Count} item(s). Press Ctrl+V in target folder to paste.");
+            ShowBanner(InfoBarSeverity.Informational, LocalizationService.FormatCut(_clipboardPaths.Count, _settings.Language));
     }
 
     private void PasteClipboardItems()
     {
-        if (_clipboardPaths.Count == 0 || string.IsNullOrEmpty(_currentDirectory) || !string.IsNullOrEmpty(_currentArchivePath))
+        var pane = ActivePane;
+        if (pane == null || _clipboardPaths.Count == 0 || string.IsNullOrEmpty(pane.CurrentDirectory) || !string.IsNullOrEmpty(pane.CurrentArchivePath))
             return;
 
         int movedOrCopied = 0;
@@ -722,7 +743,7 @@ public sealed partial class MainWindow : Window
         {
             try
             {
-                string dest = Path.Combine(_currentDirectory, Path.GetFileName(src));
+                string dest = Path.Combine(pane.CurrentDirectory, Path.GetFileName(src));
                 if (File.Exists(src))
                 {
                     if (_clipboardIsCut) File.Move(src, dest, overwrite: true);
@@ -742,8 +763,8 @@ public sealed partial class MainWindow : Window
             }
         }
         if (_clipboardIsCut) _clipboardPaths.Clear();
-        ShowBanner(InfoBarSeverity.Success, $"Pasted {movedOrCopied} item(s).");
-        OnRefreshClick(this, new RoutedEventArgs());
+        ShowBanner(InfoBarSeverity.Success, LocalizationService.FormatPasted(movedOrCopied, _settings.Language));
+        pane.Refresh();
     }
 
     private static void CopyDirectoryRecursive(string sourceDir, string destDir)
@@ -760,18 +781,18 @@ public sealed partial class MainWindow : Window
         var targets = GetSelectedItems().Where(i => !i.IsArchiveEntry && !i.IsDrive).ToList();
         if (targets.Count == 0) return;
 
-        var confirm = new ContentDialog
-        {
-            Title = LocalizationService.Get("ConfirmDeleteTitle", _settings.Language),
-            Content = _settings.Language == AppLanguage.Khmer
-                ? $"តើអ្នកប្រាកដជាចង់លុប {targets.Count} ធាតុជាអចិន្ត្រៃយ៍មែនទេ?"
-                : $"Permanently delete {targets.Count} item(s)?",
-            PrimaryButtonText = LocalizationService.Get("Delete", _settings.Language),
-            CloseButtonText = LocalizationService.Get("Cancel", _settings.Language),
-            CornerRadius = new CornerRadius(16),
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        string prompt = _settings.Language == AppLanguage.Khmer
+            ? $"តើអ្នកប្រាកដជាចង់លុប {targets.Count} ធាតុជាអចិន្ត្រៃយ៍មែនទេ?"
+            : $"Permanently delete {targets.Count} item(s)?";
+
+        var confirm = ModalWindowHelper.CreateRoundedDialog(
+            WindowRootGrid,
+            _settings,
+            LocalizationService.Get("ConfirmDeleteTitle", _settings.Language),
+            new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap },
+            primaryButtonText: LocalizationService.Get("Delete", _settings.Language),
+            closeButtonText: LocalizationService.Get("Cancel", _settings.Language),
+            iconGlyph: "\uE74D");
 
         if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
 
@@ -787,23 +808,28 @@ public sealed partial class MainWindow : Window
                 ShowBanner(InfoBarSeverity.Error, ex.Message);
             }
         }
-        OnRefreshClick(this, new RoutedEventArgs());
+        ActivePane?.Refresh();
     }
 
     private async void OnInfoClick(object sender, RoutedEventArgs e)
     {
         var item = GetSelectedItems().FirstOrDefault();
         if (item == null) return;
-        string details = $"Name: {item.Name}\nPath: {item.FullPath}\nType: {item.TypeDescription}\nSize: {item.SizeDisplay}\nModified: {item.ModifiedDisplay}";
-        var dlg = new ContentDialog
-        {
-            Title = LocalizationService.Get("CtxProperties", _settings.Language),
-            Content = new TextBlock { Text = details, TextWrapping = TextWrapping.Wrap },
-            CloseButtonText = LocalizationService.Get("CloseModal", _settings.Language),
-            CornerRadius = new CornerRadius(16),
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        AppLanguage lang = _settings.Language;
+        string details =
+            $"{LocalizationService.Get("PropName", lang)}: {item.Name}\n" +
+            $"{LocalizationService.Get("PropPath", lang)}: {item.FullPath}\n" +
+            $"{LocalizationService.Get("PropType", lang)}: {item.TypeDescription}\n" +
+            $"{LocalizationService.Get("PropSize", lang)}: {item.SizeDisplay}\n" +
+            $"{LocalizationService.Get("PropModified", lang)}: {item.ModifiedDisplay}";
+        var dlg = ModalWindowHelper.CreateRoundedDialog(
+            WindowRootGrid,
+            _settings,
+            LocalizationService.Get("CtxProperties", lang),
+            new TextBlock { Text = details, TextWrapping = TextWrapping.Wrap },
+            closeButtonText: LocalizationService.Get("CloseModal", lang),
+            defaultButton: ContentDialogButton.Close,
+            iconGlyph: "\uE946");
         await dlg.ShowAsync();
     }
 
@@ -817,17 +843,14 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var dlg = new EncryptorDialog(GetHwnd(), _settings, selected, openPasswordTabFirst: openPasswordTabFirst)
-            {
-                XamlRoot = Content.XamlRoot,
-                RequestedTheme = WindowRootGrid.RequestedTheme
-            };
+            var dlg = new EncryptorDialog(GetHwnd(), _settings, selected, openPasswordTabFirst: openPasswordTabFirst);
+            ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
             await dlg.ShowAsync();
-            OnRefreshClick(this, new RoutedEventArgs());
+            ActivePane?.Refresh();
         }
         catch (Exception ex)
         {
-            ShowBanner(InfoBarSeverity.Error, $"Encryptor dialog error: {ex.Message}");
+            ShowBanner(InfoBarSeverity.Error, $"{LocalizationService.Get("MsgEncryptorError", _settings.Language)} {ex.Message}");
         }
     }
 
@@ -838,11 +861,8 @@ public sealed partial class MainWindow : Window
 
     private async void OnSettingsClick(object sender, RoutedEventArgs e)
     {
-        var dlg = new SettingsDialog(_settings)
-        {
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        var dlg = new SettingsDialog(_settings);
+        ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
         await dlg.ShowAsync();
         if (dlg.Applied)
         {
@@ -855,21 +875,15 @@ public sealed partial class MainWindow : Window
 
     private async void OnShortcutsClick(object sender, RoutedEventArgs e)
     {
-        var dlg = new ShortcutsDialog(_settings.Language)
-        {
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        var dlg = new ShortcutsDialog(_settings.Language);
+        ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
         await dlg.ShowAsync();
     }
 
     private async Task ShowHashDialogAsync(string filePath)
     {
-        var dlg = new HashDialog(filePath, _settings.Language)
-        {
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        var dlg = new HashDialog(filePath, _settings.Language);
+        ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
         await dlg.ShowAsync();
     }
 
@@ -878,7 +892,7 @@ public sealed partial class MainWindow : Window
         var item = GetSelectedItems().FirstOrDefault(i => !i.IsDirectory && !i.IsArchiveEntry && File.Exists(i.FullPath));
         if (item == null)
         {
-            ShowBanner(InfoBarSeverity.Warning, "Select a file to compute CRC-32 / CRC-64 / MD5 / SHA-1 / SHA-256.");
+            ShowBanner(InfoBarSeverity.Warning, LocalizationService.Get("MsgSelectFileHash", _settings.Language));
             return;
         }
         await ShowHashDialogAsync(item.FullPath);
@@ -887,66 +901,59 @@ public sealed partial class MainWindow : Window
     private async void OnSplitCombineClick(object sender, RoutedEventArgs e)
     {
         var item = GetSelectedItems().FirstOrDefault(i => !i.IsDirectory && !i.IsArchiveEntry && File.Exists(i.FullPath));
-        var dlg = new SplitCombineDialog(item?.FullPath, _settings.Language)
-        {
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        var dlg = new SplitCombineDialog(item?.FullPath, _settings.Language);
+        ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
         await dlg.ShowAsync();
-        OnRefreshClick(this, new RoutedEventArgs());
+        ActivePane?.Refresh();
     }
 
     private async void OnBenchmarkClick(object sender, RoutedEventArgs e)
     {
-        var dlg = new BenchmarkDialog(_settings.Language)
-        {
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        var dlg = new BenchmarkDialog(_settings.Language);
+        ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
         await dlg.ShowAsync();
     }
 
     private async void OnExtractSmartClick(object sender, RoutedEventArgs e)
     {
-        string? archivePath = _currentArchivePath ?? GetSelectedItems().FirstOrDefault(i => i.IsArchive)?.FullPath;
+        string? archivePath = ActivePane?.CurrentArchivePath ?? GetSelectedItems().FirstOrDefault(i => i.IsArchive)?.FullPath;
         if (string.IsNullOrEmpty(archivePath))
         {
-            ShowBanner(InfoBarSeverity.Warning, "Select an archive to smart-extract.");
+            ShowBanner(InfoBarSeverity.Warning, LocalizationService.Get("MsgSelectArchiveExtract", _settings.Language));
             return;
         }
         string dir = Path.GetDirectoryName(archivePath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        string? pw = _currentArchivePassword;
+        string? pw = ActivePane?.CurrentArchivePassword;
         if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(pw))
         {
-            pw = await PromptPasswordAsync($"Decrypt {Path.GetFileName(archivePath)}");
+            pw = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(archivePath)}");
             if (pw == null) return;
         }
         var res = await _archiveService.ExtractSmartAsync(archivePath, dir, pw, propagateMotw: true);
         ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
-        OnRefreshClick(this, new RoutedEventArgs());
+        ActivePane?.Refresh();
     }
 
     private async void OnNewFolderClick(object sender, RoutedEventArgs e)
     {
-        if (string.IsNullOrEmpty(_currentDirectory) || !string.IsNullOrEmpty(_currentArchivePath)) return;
-        var box = new TextBox { PlaceholderText = "New folder name..." };
-        var dlg = new ContentDialog
-        {
-            Title = _settings.Language == AppLanguage.Khmer ? "បង្កើតថតថ្មី" : "New Folder",
-            Content = box,
-            PrimaryButtonText = LocalizationService.Get("Apply", _settings.Language),
-            CloseButtonText = LocalizationService.Get("Cancel", _settings.Language),
-            DefaultButton = ContentDialogButton.Primary,
-            CornerRadius = new CornerRadius(16),
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        var pane = ActivePane;
+        if (pane == null || string.IsNullOrEmpty(pane.CurrentDirectory) || !string.IsNullOrEmpty(pane.CurrentArchivePath)) return;
+        var box = new TextBox { PlaceholderText = LocalizationService.Get("NewFolderPlaceholder", _settings.Language) };
+        var dlg = ModalWindowHelper.CreateRoundedDialog(
+            WindowRootGrid,
+            _settings,
+            LocalizationService.Get("NewFolderTitle", _settings.Language),
+            box,
+            primaryButtonText: LocalizationService.Get("Apply", _settings.Language),
+            closeButtonText: LocalizationService.Get("Cancel", _settings.Language),
+            iconGlyph: "\uE8F4");
+
         if (await dlg.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text))
         {
             try
             {
-                Directory.CreateDirectory(Path.Combine(_currentDirectory, box.Text.Trim()));
-                OnRefreshClick(this, new RoutedEventArgs());
+                Directory.CreateDirectory(Path.Combine(pane.CurrentDirectory, box.Text.Trim()));
+                pane.Refresh();
             }
             catch (Exception ex) { ShowBanner(InfoBarSeverity.Error, ex.Message); }
         }
@@ -957,17 +964,15 @@ public sealed partial class MainWindow : Window
         var item = GetSelectedItems().FirstOrDefault(i => !i.IsArchiveEntry && !i.IsDrive);
         if (item == null) return;
         var box = new TextBox { Text = item.Name };
-        var dlg = new ContentDialog
-        {
-            Title = _settings.Language == AppLanguage.Khmer ? "ប្តូរឈ្មោះ" : "Rename",
-            Content = box,
-            PrimaryButtonText = LocalizationService.Get("Apply", _settings.Language),
-            CloseButtonText = LocalizationService.Get("Cancel", _settings.Language),
-            DefaultButton = ContentDialogButton.Primary,
-            CornerRadius = new CornerRadius(16),
-            XamlRoot = Content.XamlRoot,
-            RequestedTheme = WindowRootGrid.RequestedTheme
-        };
+        var dlg = ModalWindowHelper.CreateRoundedDialog(
+            WindowRootGrid,
+            _settings,
+            LocalizationService.Get("RenameTitle", _settings.Language),
+            box,
+            primaryButtonText: LocalizationService.Get("Apply", _settings.Language),
+            closeButtonText: LocalizationService.Get("Cancel", _settings.Language),
+            iconGlyph: "\uE8AC");
+
         if (await dlg.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text))
         {
             try
@@ -976,7 +981,7 @@ public sealed partial class MainWindow : Window
                 string newPath = Path.Combine(parent, box.Text.Trim());
                 if (item.IsDirectory) Directory.Move(item.FullPath, newPath);
                 else File.Move(item.FullPath, newPath);
-                OnRefreshClick(this, new RoutedEventArgs());
+                ActivePane?.Refresh();
             }
             catch (Exception ex) { ShowBanner(InfoBarSeverity.Error, ex.Message); }
         }
@@ -1008,6 +1013,13 @@ public sealed partial class MainWindow : Window
         _settings.Save();
     }
 
+    private void AdjustFontSize(double delta, bool reset = false)
+    {
+        _settings.FontSize = reset ? 12 : Math.Clamp(_settings.FontSize + delta, 9, 22);
+        _settings.Save();
+        ApplyTheme();
+    }
+
     private void OnWindowKeyDown(object sender, KeyRoutedEventArgs e)
     {
         bool ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
@@ -1020,6 +1032,51 @@ public sealed partial class MainWindow : Window
             ShortcutHintsBar.Visibility = next ? Visibility.Visible : Visibility.Collapsed;
             _settings.ShowShortcutHintsBar = next;
             _settings.Save();
+            e.Handled = true;
+        }
+        else if (ctrl && shift && e.Key == VirtualKey.T)
+        {
+            CreateNewTab(ActivePane?.CurrentDirectory);
+            e.Handled = true;
+        }
+        else if (ctrl && shift && e.Key == VirtualKey.W)
+        {
+            if (WorkspaceTabs.TabItems.Count > 1 && WorkspaceTabs.SelectedItem is TabViewItem currentTab)
+            {
+                WorkspaceTabs.TabItems.Remove(currentTab);
+                UpdateDualPaneIndicator();
+                UpdateSelectionStatus();
+            }
+            e.Handled = true;
+        }
+        else if (ctrl && shift && e.Key == VirtualKey.D)
+        {
+            ToggleDualPaneForCurrentTab();
+            e.Handled = true;
+        }
+        else if (ctrl && e.Key == VirtualKey.Tab)
+        {
+            int count = WorkspaceTabs.TabItems.Count;
+            if (count > 1)
+            {
+                int idx = WorkspaceTabs.SelectedIndex;
+                WorkspaceTabs.SelectedIndex = shift ? (idx - 1 + count) % count : (idx + 1) % count;
+            }
+            e.Handled = true;
+        }
+        else if (ctrl && (e.Key == (VirtualKey)187 || e.Key == VirtualKey.Add))
+        {
+            AdjustFontSize(1);
+            e.Handled = true;
+        }
+        else if (ctrl && (e.Key == (VirtualKey)189 || e.Key == VirtualKey.Subtract))
+        {
+            AdjustFontSize(-1);
+            e.Handled = true;
+        }
+        else if (ctrl && (e.Key == VirtualKey.Number0 || e.Key == VirtualKey.NumberPad0))
+        {
+            AdjustFontSize(0, reset: true);
             e.Handled = true;
         }
         else if (ctrl && shift && e.Key == VirtualKey.U)
@@ -1069,7 +1126,7 @@ public sealed partial class MainWindow : Window
         }
         else if ((alt && e.Key == VirtualKey.Up) || (e.Key == VirtualKey.Back && e.OriginalSource is not TextBox))
         {
-            OnUpClick(this, new RoutedEventArgs());
+            ActivePane?.NavigateUp();
             e.Handled = true;
         }
         else if (e.Key == VirtualKey.F2 && e.OriginalSource is not TextBox)
@@ -1084,7 +1141,7 @@ public sealed partial class MainWindow : Window
         }
         else if (e.Key == VirtualKey.F5)
         {
-            OnRefreshClick(this, new RoutedEventArgs());
+            ActivePane?.Refresh();
             e.Handled = true;
         }
     }

@@ -1,5 +1,5 @@
 ﻿#ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.4.0"
 #endif
 #ifndef Arch
   #define Arch "win-x64"
@@ -7,13 +7,19 @@
 #ifndef SourceDir
   #define SourceDir "..\out\win-x64"
 #endif
+#ifndef SourceDirX64
+  #define SourceDirX64 "..\out\win-x64"
+#endif
+#ifndef SourceDirArm64
+  #define SourceDirArm64 "..\out\win-arm64"
+#endif
 
 [Setup]
 AppId={{7E8B4C21-6A9D-4F1E-B231-9A0B1C2D3E4F}
 AppName=UniZip
 AppVersion={#AppVersion}
 AppPublisher=agentech (developed by agentos)
-AppCopyright=Copyright Â© by agentech â€” Developed by agentos
+AppCopyright=Copyright © by agentech — Developed by agentos
 DefaultDirName={autopf}\UniZip
 DefaultGroupName=UniZip
 OutputDir=..\dist
@@ -24,7 +30,10 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin
-#if Arch == "win-arm64"
+#if Arch == "win-x64-arm64"
+ArchitecturesAllowed=x64compatible or arm64
+ArchitecturesInstallIn64BitMode=x64compatible or arm64
+#elif Arch == "win-arm64"
 ArchitecturesAllowed=arm64
 ArchitecturesInstallIn64BitMode=arm64
 #else
@@ -40,7 +49,12 @@ Name: "desktopicon"; Description: "Create a &desktop icon"; GroupDescription: "A
 Name: "contextmenu"; Description: "Register Windows 11 App Extension & File Explorer context menus"; GroupDescription: "Shell Integration:"
 
 [Files]
+#if Arch == "win-x64-arm64"
+Source: "{#SourceDirArm64}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsTargetArm64
+Source: "{#SourceDirX64}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsTargetX64
+#else
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 Source: "register-appx.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -48,7 +62,7 @@ Name: "{group}\UniZip"; Filename: "{app}\UniZip.App.exe"; IconFilename: "{app}\A
 Name: "{autodesktop}\UniZip"; Filename: "{app}\UniZip.App.exe"; IconFilename: "{app}\Assets\UniZip.ico"; Tasks: desktopicon
 
 [Registry]
-; Classic Cascading File Explorer Context Menu â€” Normal Files
+; Classic Cascading File Explorer Context Menu — Normal Files
 Root: HKCU; Subkey: "Software\Classes\*\shell\UniZip"; ValueType: string; ValueName: "MUIVerb"; ValueData: "UniZip"; Flags: uninsdeletekey; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\*\shell\UniZip"; ValueType: string; ValueName: "SubCommands"; ValueData: ""; Tasks: contextmenu
 Root: HKCU; Subkey: "Software\Classes\*\shell\UniZip"; ValueType: string; ValueName: "Icon"; ValueData: """{app}\Assets\UniZip.ico"""; Tasks: contextmenu
@@ -89,9 +103,22 @@ Root: HKCU; Subkey: "Software\Classes\UniZip.EncryptedArchive\shell\open\command
 [Run]
 ; 1. Grant ALL APPLICATION PACKAGES (RX) & trust signing cert in LocalMachine\Root & TrustedPeople (elevated)
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\register-appx.ps1"" -Mode TrustCert -InstallDir ""{app}"""; Flags: runhidden waituntilterminated; Tasks: contextmenu
-; 2. Register Windows 11 Sparse Package for the logged-in user (App extensions & Win11 26H2 context menu)
+; 2. Register Windows 11 Sparse Package for the logged-in user (App extensions & Win11 context menu)
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\register-appx.ps1"" -Mode Register -InstallDir ""{app}"""; Flags: runhidden waituntilterminated runasoriginaluser; Tasks: contextmenu
 Filename: "{app}\UniZip.App.exe"; Description: "Launch UniZip"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\register-appx.ps1"" -Mode Unregister -InstallDir ""{app}"""; RunOnceId: "RemoveUniZipAppExtension"; Flags: runhidden waituntilterminated
+
+#if Arch == "win-x64-arm64"
+[Code]
+function IsTargetArm64: Boolean;
+begin
+  Result := IsArm64;
+end;
+
+function IsTargetX64: Boolean;
+begin
+  Result := not IsArm64;
+end;
+#endif

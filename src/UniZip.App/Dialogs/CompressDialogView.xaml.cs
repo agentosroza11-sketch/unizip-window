@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using UniZip.App.Services;
@@ -16,6 +17,7 @@ public sealed partial class CompressDialogView : UserControl
     private readonly AppLanguage _lang;
     private readonly ObservableCollection<string> _inputs = [];
     private bool _syncingFormat;
+    private CancellationTokenSource? _validationCts;
 
     public event EventHandler? CloseRequested;
     public event EventHandler? Completed;
@@ -29,13 +31,23 @@ public sealed partial class CompressDialogView : UserControl
         nint ownerHwnd,
         IEnumerable<string> inputPaths,
         UniZipSettings settings,
-        ArchiveFormat? overrideFormat = null)
+        ArchiveFormat? overrideFormat = null,
+        bool isStandaloneWindow = false)
     {
         InitializeComponent();
         _ownerHwnd = ownerHwnd;
         _lang = settings.Language;
 
+        FontFamily = ThemeService.BuildUiFontFamily(settings);
+
+        if (!isStandaloneWindow)
+        {
+            RootPanel.Width = 712;
+            RootPanel.MaxHeight = 720;
+        }
+
         TitleText.Text = LocalizationService.Get("CompressTitle", _lang);
+        AutomationProperties.SetName(ModalCloseButton, LocalizationService.Get("CloseModal", _lang));
         PrimaryButton.Content = LocalizationService.Get("CompressBtn", _lang);
         CancelButton.Content = LocalizationService.Get("Cancel", _lang);
         GeneralTabItem.Text = LocalizationService.Get("TabGeneral", _lang);
@@ -60,14 +72,6 @@ public sealed partial class CompressDialogView : UserControl
         AddFolderBtn.Content = LocalizationService.Get("BtnAddFolder", _lang);
         RemoveSelectedBtn.Content = LocalizationService.Get("BtnRemoveSelected", _lang);
         ClearAllBtn.Content = LocalizationService.Get("BtnClearAll", _lang);
-
-        var esc = new KeyboardAccelerator { Key = VirtualKey.Escape };
-        esc.Invoked += (_, e) =>
-        {
-            e.Handled = true;
-            CloseRequested?.Invoke(this, EventArgs.Empty);
-        };
-        KeyboardAccelerators.Add(esc);
 
         InputFilesListView.ItemsSource = _inputs;
         foreach (string p in inputPaths)
@@ -95,6 +99,15 @@ public sealed partial class CompressDialogView : UserControl
         UpdateFilesSummary();
     }
 
+    private void OnViewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private void UpdateFilesSummary()
     {
         SummaryText.Text = LocalizationService.FormatItemsForCompress(_inputs.Count, _lang);
@@ -104,11 +117,12 @@ public sealed partial class CompressDialogView : UserControl
     private void UpdateSuggestedOutputPath(ArchiveFormat fmt)
     {
         string first = _inputs.FirstOrDefault() ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        string dir = Path.GetDirectoryName(first) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        string trimmedFirst = first.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string dir = Path.GetDirectoryName(trimmedFirst) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
         string baseName = _inputs.Count == 1
             ? (Directory.Exists(first)
-                ? Path.GetFileName(first.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-                : Path.GetFileNameWithoutExtension(first))
+                ? Path.GetFileName(trimmedFirst)
+                : Path.GetFileNameWithoutExtension(trimmedFirst))
             : Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
         if (string.IsNullOrWhiteSpace(baseName)) baseName = "Archive";
 
@@ -248,14 +262,20 @@ public sealed partial class CompressDialogView : UserControl
     {
         if (_inputs.Count == 0)
         {
-            ShowValidation("Please add at least one file or folder to archive.");
+            ShowValidation(LocalizationService.Get("ValAddAtLeastOne", _lang));
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(OutputPathBox.Text))
+        {
+            ShowValidation(LocalizationService.Get("ValOutputPathRequired", _lang));
             return;
         }
 
         ArchiveFormat fmt = (ArchiveFormat)Math.Clamp(FormatCombo.SelectedIndex, 0, 5);
         if (fmt == ArchiveFormat.Uzp && string.IsNullOrWhiteSpace(PasswordBox.Password))
         {
-            ShowValidation("A password is required for .uzp AES-256-GCM encryption.");
+            ShowValidation(LocalizationService.Get("ValUzpPasswordRequired", _lang));
             return;
         }
 
@@ -303,13 +323,21 @@ public sealed partial class CompressDialogView : UserControl
     {
         ValidationBar.Message = msg;
         ValidationBar.IsOpen = true;
-        _ = AutoHideValidationAsync();
+        _validationCts?.Cancel();
+        _validationCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _validationCts = cts;
+        _ = AutoHideValidationAsync(cts.Token);
     }
 
-    private async Task AutoHideValidationAsync()
+    private async Task AutoHideValidationAsync(CancellationToken ct)
     {
-        await Task.Delay(5000);
-        ValidationBar.IsOpen = false;
+        try
+        {
+            await Task.Delay(5000, ct);
+            ValidationBar.IsOpen = false;
+        }
+        catch (TaskCanceledException) { }
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => CloseRequested?.Invoke(this, EventArgs.Empty);

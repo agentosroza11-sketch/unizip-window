@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using UniZip.App.Services;
 using UniZip.Core.Models;
@@ -20,10 +21,28 @@ public sealed partial class HashDialog : ContentDialog
         _filePath = filePath;
         _lang = lang;
 
-        TitleText.Text = lang == AppLanguage.Khmer ? "ពិនិត្យកូដសម្គាល់ឯកសារ (Checksum / Hash)" : "Checksum / Hash";
+        TitleText.Text = LocalizationService.Get("HashTitle", lang);
         CloseButtonText = LocalizationService.Get("CloseModal", lang);
-        VerifyBox.Header = lang == AppLanguage.Khmer ? "ផ្ទៀងផ្ទាត់ Hash (បិទភ្ជាប់កូដ Hash ដើម្បីប្រៀបធៀប)" : "Verify / Compare Hash (paste expected hash)";
+        AutomationProperties.SetName(ModalCloseButton, LocalizationService.Get("CloseModal", lang));
+        VerifyBox.Header = LocalizationService.Get("HashVerifyHeader", lang);
         FileInfoText.Text = $"{Path.GetFileName(filePath)} — {filePath}";
+
+        string copyLabel = LocalizationService.Get("Copy", lang);
+        CopyCrc32Btn.Content = copyLabel;
+        CopyCrc64Btn.Content = copyLabel;
+        CopyMd5Btn.Content = copyLabel;
+        CopySha1Btn.Content = copyLabel;
+        CopySha256Btn.Content = copyLabel;
+        CopySha512Btn.Content = copyLabel;
+
+        var mono = ThemeService.BuildMonoFontFamily();
+        Crc32Box.FontFamily = mono;
+        Crc64Box.FontFamily = mono;
+        Md5Box.FontFamily = mono;
+        Sha1Box.FontFamily = mono;
+        Sha256Box.FontFamily = mono;
+        Sha512Box.FontFamily = mono;
+        VerifyBox.FontFamily = mono;
 
         Loaded += OnLoaded;
         Closed += (_, _) => _cts.Cancel();
@@ -105,9 +124,7 @@ public sealed partial class HashDialog : ContentDialog
         else
         {
             VerifyInfoBar.Severity = InfoBarSeverity.Error;
-            VerifyInfoBar.Message = _lang == AppLanguage.Khmer
-                ? "មិនត្រូវគ្នាជាមួយកូដ Hash ណាមួយទេ។"
-                : "Does not match any computed hash.";
+            VerifyInfoBar.Message = LocalizationService.Get("HashMismatch", _lang);
         }
         VerifyInfoBar.IsOpen = true;
     }

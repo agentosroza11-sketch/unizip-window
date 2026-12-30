@@ -104,11 +104,11 @@ jobs:
           if (-not $iscc) { throw "Inno Setup (ISCC.exe) not available" }
           Write-Host "Using $iscc"
 
-      - name: Build x64 & ARM64 Installers and Portable ZIPs
+      - name: Build x64, ARM64, & Universal Installers and Portable ZIPs
         shell: pwsh
         run: |
-          .\tools\build-installers.ps1 -Version "${{ steps.ver.outputs.version }}"
-          if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw "build-installers.ps1 failed" }
+          .\build.ps1 -Version "${{ steps.ver.outputs.version }}" -Arch all -SkipTests
+          if ($LASTEXITCODE -ne 0 -and $null -ne $LASTEXITCODE) { throw "build.ps1 failed" }
 
       - name: Verify release artifacts
         shell: pwsh
@@ -116,6 +116,7 @@ jobs:
           $expected = @(
             "dist/UniZip-Setup-${{ steps.ver.outputs.version }}-win-x64.exe",
             "dist/UniZip-Setup-${{ steps.ver.outputs.version }}-win-arm64.exe",
+            "dist/UniZip-Setup-${{ steps.ver.outputs.version }}-win-x64-arm64.exe",
             "dist/UniZip-Portable-${{ steps.ver.outputs.version }}-win-x64.zip",
             "dist/UniZip-Portable-${{ steps.ver.outputs.version }}-win-arm64.zip"
           )
@@ -148,6 +149,7 @@ jobs:
           files: |
             dist/UniZip-Setup-*-win-x64.exe
             dist/UniZip-Setup-*-win-arm64.exe
+            dist/UniZip-Setup-*-win-x64-arm64.exe
             dist/UniZip-Portable-*-win-x64.zip
             dist/UniZip-Portable-*-win-arm64.zip
             dist/UniZip-DevCert.cer

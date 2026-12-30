@@ -6,6 +6,7 @@
     CornerRadius="16">
     <ContentDialog.Resources>
         <x:Double x:Key="ContentDialogMaxWidth">1000</x:Double>
+        <x:Double x:Key="ContentDialogMaxHeight">900</x:Double>
         <x:Double x:Key="ContentDialogMinWidth">0</x:Double>
         <Thickness x:Key="ContentDialogPadding">0</Thickness>
         <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>

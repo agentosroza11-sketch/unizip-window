@@ -9,19 +9,21 @@
     DefaultButton="Primary"
     PrimaryButtonClick="OnPrimaryButtonClick">
     <ContentDialog.Resources>
-        <x:Double x:Key="ContentDialogMaxWidth">820</x:Double>
-        <x:Double x:Key="ContentDialogMinWidth">740</x:Double>
+        <x:Double x:Key="ContentDialogMaxWidth">860</x:Double>
+        <x:Double x:Key="ContentDialogMinWidth">760</x:Double>
         <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
     </ContentDialog.Resources>
 
-    <Grid RowDefinitions="Auto,*" RowSpacing="12" Width="740" Height="500">
-        <!-- Top Header with Right-Side X Close Button -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-            <TextBlock x:Name="TitleText"
-                       Text="ការកំណត់ UniZip"
-                       FontSize="18"
-                       FontWeight="SemiBold"
-                       VerticalAlignment="Center" />
+    <ContentDialog.Title>
+        <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <FontIcon Glyph="&#xE713;" FontSize="18" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                <TextBlock x:Name="TitleText"
+                           Text="ការកំណត់ UniZip"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+            </StackPanel>
             <Button x:Name="ModalCloseButton"
                     Grid.Column="1"
                     Background="Transparent"
@@ -29,14 +31,15 @@
                     CornerRadius="8"
                     Padding="8,6"
                     HorizontalAlignment="Right"
-                    VerticalAlignment="Top"
+                    VerticalAlignment="Center"
                     Click="OnModalCloseClick"
                     AutomationProperties.Name="Close">
                 <FontIcon Glyph="&#xE711;" FontSize="12" />
             </Button>
         </Grid>
+    </ContentDialog.Title>
 
-        <Grid Grid.Row="1" ColumnDefinitions="186,*" ColumnSpacing="16">
+    <Grid ColumnDefinitions="188,*" ColumnSpacing="16" Width="760" Height="490">
         <!-- Left Sidebar -->
         <Grid Grid.Column="0"
               RowDefinitions="*,Auto"
@@ -95,10 +98,10 @@
         </Grid>
 
         <!-- Right Content Area -->
-        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="0,0,16,0">
             <Grid>
                 <!-- Appearance Panel -->
-                <StackPanel x:Name="AppearancePanel" Spacing="14">
+                <StackPanel x:Name="AppearancePanel" Spacing="12">
                     <TextBlock x:Name="LblLanguage" Text="ភាសា / Language" FontWeight="SemiBold" />
                     <ComboBox x:Name="LanguageCombo" HorizontalAlignment="Stretch" SelectionChanged="OnLanguageComboChanged">
                         <ComboBoxItem Content="ខ្មែរ (Khmer — Default)" Tag="Khmer" />
@@ -112,6 +115,37 @@
                         <ComboBoxItem x:Name="ThemeLightItem" Content="Light" Tag="Light" />
                     </ComboBox>
 
+                    <TextBlock x:Name="LblColorPalette" Text="ពណ៌សំខាន់ (14 Built-in Palettes)" FontWeight="SemiBold" />
+                    <ComboBox x:Name="PaletteCombo" HorizontalAlignment="Stretch" SelectionChanged="OnPaletteComboChanged" />
+
+                    <!-- Live 8-Dot Swatch Preview Card -->
+                    <Border x:Name="PalettePreviewCard"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="14,12">
+                        <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="2">
+                                    <TextBlock x:Name="PalettePreviewNameText" Text="Agentech Slate" FontWeight="SemiBold" FontSize="13.5" />
+                                    <TextBlock x:Name="PalettePreviewHexText" Text="#4A607A" FontSize="11.5" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                                <Border x:Name="PaletteAccentBadge"
+                                        Grid.Column="1"
+                                        CornerRadius="6"
+                                        Padding="10,4"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="PaletteAccentBadgeText" Text="Accent" FontSize="11.5" FontWeight="SemiBold" />
+                                </Border>
+                            </Grid>
+                            <StackPanel x:Name="PaletteSwatchesPanel"
+                                        Grid.Row="1"
+                                        Orientation="Horizontal"
+                                        Spacing="10" />
+                        </Grid>
+                    </Border>
+
                     <ToggleSwitch x:Name="ShowHintsBarSwitch"
                                   Header="Shortcut Hints Bar (Ctrl+Shift+H)"
                                   OnContent="Visible"
@@ -121,28 +155,49 @@
                 <!-- Fonts & Khmer Panel -->
                 <StackPanel x:Name="FontsPanel" Spacing="12" Visibility="Collapsed">
                     <TextBlock x:Name="LblPrimaryFont" Text="Primary UI Font" FontWeight="SemiBold" />
-                    <TextBox x:Name="PrimaryFontBox" PlaceholderText="AgentosUI" />
+                    <TextBox x:Name="PrimaryFontBox" PlaceholderText="AgentosUI" TextChanged="OnFontSettingChanged" />
 
                     <TextBlock x:Name="LblKhmerFont" Text="Khmer Fallback Font" FontWeight="SemiBold" />
-                    <TextBox x:Name="KhmerFontBox" PlaceholderText="AgentosUI" />
+                    <TextBox x:Name="KhmerFontBox" PlaceholderText="AgentosUI" TextChanged="OnFontSettingChanged" />
 
-                    <NumberBox x:Name="FontSizeBox" Header="Font Size" Minimum="8" Maximum="22" SpinButtonPlacementMode="Compact" />
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                        <NumberBox x:Name="FontSizeBox"
+                                   Header="Font Size"
+                                   Minimum="9"
+                                   Maximum="22"
+                                   SmallChange="1"
+                                   SpinButtonPlacementMode="Compact"
+                                   ValueChanged="OnFontMetricChanged" />
+                        <NumberBox x:Name="KhmerLineHeightBox"
+                                   Grid.Column="1"
+                                   Header="Khmer Line Height"
+                                   Minimum="1.15"
+                                   Maximum="2.00"
+                                   SmallChange="0.05"
+                                   LargeChange="0.10"
+                                   SpinButtonPlacementMode="Compact"
+                                   ValueChanged="OnFontMetricChanged" />
+                    </Grid>
 
                     <InfoBar x:Name="KhmerGlyphInfoBar"
                              IsOpen="True"
                              IsClosable="False"
                              Severity="Success"
                              Title="Khmer Unicode &amp; Coeng Subscript Verified"
-                             Message="Glyph coverage active for ក (U+1780), ្ (U+17D2), ែ (U+17C2), ០ (U+17E0) using AgentosUI." />
+                             Message="Glyph coverage active for ក (U+1780), ្ (U+17D2), ែ (U+17C2), ០ (U+17E0)." />
 
                     <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                             BorderThickness="1"
                             CornerRadius="10"
-                            Padding="12">
-                        <TextBlock Text="សួស្តី! UniZip គាំទ្រពុម្ពអក្សរខ្មែរពេញលេញ (ក ខ គ ឃ ង ០១២៣៤៥៦៧៨៩) — កម្មវិធីបង្ហាប់ និងអ៊ិនគ្រីបឯកសារ។"
-                                   TextWrapping="Wrap"
-                                   LineHeight="22" />
+                            Padding="14,12">
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="LblKhmerPreview" Text="Live Khmer Preview" FontSize="11.5" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Name="KhmerSamplePreviewText"
+                                       Text="សួស្តី! កម្មវិធីបង្ហាប់ និងអ៊ិនគ្រីបឯកសារ UniZip — ក ខ គ ឃ ង ក្ខ ង្គ ខ្មែរ ០១២៣៤៥៦៧៨៩ (Coeng subscript stacking verified)"
+                                       TextWrapping="Wrap"
+                                       LineStackingStrategy="BlockLineHeight" />
+                        </StackPanel>
                     </Border>
                 </StackPanel>
 
@@ -201,7 +256,14 @@
 
                 <!-- About Panel -->
                 <StackPanel x:Name="AboutPanel" Spacing="12" Visibility="Collapsed">
-                    <TextBlock Text="UniZip v1.1.0" FontSize="22" FontWeight="SemiBold" />
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Image Source="ms-appx:///Assets/UniZip.png" Width="40" Height="40" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="AboutVersionText" Text="UniZip v1.4" FontSize="22" FontWeight="SemiBold" />
+                            <TextBlock Text="WinUI 3 • Mica • .NET 10 • x64 / ARM64" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+
                     <TextBlock x:Name="AboutDescText"
                                Text="Modern C# + WinUI 3 Archive Manager, .UZP AES-256-GCM Vault, SFX Builder, and Universal-File-Encryptor (PC BIOS Binding EXE) built on the Agentech UI Blueprint."
                                TextWrapping="Wrap"
@@ -224,6 +286,5 @@
                 </StackPanel>
             </Grid>
         </ScrollViewer>
-        </Grid>
     </Grid>
 </ContentDialog>

@@ -254,28 +254,7 @@ public sealed class UnlockForm : Form
         _statusLabel.Text = "Unlocked! Launching file...";
         _statusLabel.ForeColor = Color.SeaGreen;
 
-        try
-        {
-            string[] extractedFiles = Directory.GetFiles(runDir, "*", SearchOption.AllDirectories);
-            if (extractedFiles.Length == 1)
-            {
-                Process.Start(new ProcessStartInfo(extractedFiles[0])
-                {
-                    UseShellExecute = true,
-                    WorkingDirectory = Path.GetDirectoryName(extractedFiles[0]) ?? runDir
-                });
-            }
-            else if (extractedFiles.Length > 1)
-            {
-                Process.Start("explorer.exe", runDir);
-            }
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show($"Unlocked to:\n{runDir}\n\nCould not auto-launch: {ex.Message}", "UniZip", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            try { Process.Start("explorer.exe", runDir); } catch { }
-        }
-
+        LaunchExtractedFiles(runDir);
         Close();
     }
 

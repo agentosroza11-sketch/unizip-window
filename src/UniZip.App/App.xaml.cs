@@ -29,11 +29,12 @@ public partial class App : Application
         {
             bool isZip = startup.Action == "quick-zip";
             string first = startup.Paths[0];
-            string dir = Path.GetDirectoryName(first) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+            string trimmedFirst = first.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string dir = Path.GetDirectoryName(trimmedFirst) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
             string baseName = startup.Paths.Count == 1
                 ? (Directory.Exists(first)
-                    ? Path.GetFileName(first.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
-                    : Path.GetFileNameWithoutExtension(first))
+                    ? Path.GetFileName(trimmedFirst)
+                    : Path.GetFileNameWithoutExtension(trimmedFirst))
                 : Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             if (string.IsNullOrWhiteSpace(baseName)) baseName = "Archive";
 

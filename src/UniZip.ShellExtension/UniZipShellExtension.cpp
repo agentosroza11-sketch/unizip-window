@@ -373,11 +373,7 @@ public:
         cmds.push_back(new UniZipSubCommand(L"Encrypt to EXE (PC-Binding)...", L"--encrypt-exe", _lastPaths));
 
         cmds.push_back(new UniZipSubCommand(L"", L"", _lastPaths, true));
-        cmds.push_back(new UniZipSubCommand(L"CRC-32", L"--hash", _lastPaths));
-        cmds.push_back(new UniZipSubCommand(L"CRC-64", L"--hash", _lastPaths));
-        cmds.push_back(new UniZipSubCommand(L"SHA-1", L"--hash", _lastPaths));
-        cmds.push_back(new UniZipSubCommand(L"SHA-256", L"--hash", _lastPaths));
-        cmds.push_back(new UniZipSubCommand(L"*", L"--hash", _lastPaths));
+        cmds.push_back(new UniZipSubCommand(L"Checksum / Hash (CRC / MD5 / SHA)...", L"--hash", _lastPaths));
 
         if (!isArchive) {
             cmds.push_back(new UniZipSubCommand(L"", L"", _lastPaths, true));

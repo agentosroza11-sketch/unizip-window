@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using UniZip.App.Services;
@@ -28,14 +29,25 @@ public sealed partial class EncryptorDialogView : UserControl
         nint ownerHwnd,
         UniZipSettings settings,
         IEnumerable<string>? preselectedFiles = null,
-        bool openPasswordTabFirst = false)
+        bool openPasswordTabFirst = false,
+        bool isStandaloneWindow = false)
     {
         InitializeComponent();
         _ownerHwnd = ownerHwnd;
         _settings = settings;
 
+        FontFamily = ThemeService.BuildUiFontFamily(settings);
+
+        if (!isStandaloneWindow)
+        {
+            RootPanel.Width = 840;
+            RootPanel.MaxHeight = 680;
+        }
+
         AppLanguage lang = settings.Language;
         TitleText.Text = LocalizationService.Get("EncryptorTitle", lang);
+        AutomationProperties.SetName(ModalCloseButton, LocalizationService.Get("CloseModal", lang));
+        FooterCloseBtn.Content = LocalizationService.Get("CloseModal", lang);
         ConvertTabItem.Text = LocalizationService.Get("TabConvert", lang);
         CreatePasswordTabItem.Text = LocalizationService.Get("TabCreatePw", lang);
         SecurityConfigTabItem.Text = LocalizationService.Get("TabSecurityCfg", lang);
@@ -53,6 +65,8 @@ public sealed partial class EncryptorDialogView : UserControl
         ModeFileToExeRadio.Content = LocalizationService.Get("ModeFileToExe", lang);
         ModeOneTimeRadio.Content = LocalizationService.Get("ModeOneTime", lang);
         LblBindingCard.Text = LocalizationService.Get("LblBindingCard", lang);
+        BindBiosCheck.Content = LocalizationService.Get("ChkBiosShort", lang);
+        BindDiskCheck.Content = LocalizationService.Get("ChkDiskShort", lang);
         OutputExeBox.Header = LocalizationService.Get("LblOutputExe", lang);
         BrowseOutputExeBtn.Content = LocalizationService.Get("BrowseBtn", lang);
         IconPathBox.Header = LocalizationService.Get("LblOutputIcon", lang);
@@ -73,13 +87,11 @@ public sealed partial class EncryptorDialogView : UserControl
         DialogHintBox.Header = LocalizationService.Get("LblDialogHint", lang);
         LblHwDiag.Text = LocalizationService.Get("LblHwDiag", lang);
 
-        var esc = new KeyboardAccelerator { Key = VirtualKey.Escape };
-        esc.Invoked += (_, e) =>
-        {
-            e.Handled = true;
-            CloseRequested?.Invoke(this, EventArgs.Empty);
-        };
-        KeyboardAccelerators.Add(esc);
+        var monoFont = ThemeService.BuildMonoFontFamily();
+        CurrentPcIdHint.FontFamily = monoFont;
+        KeygenMachineIdBox.FontFamily = monoFont;
+        GeneratedPasswordBox.FontFamily = monoFont;
+        HardwareDetailsText.FontFamily = monoFont;
 
         FileListView.ItemsSource = _files;
         if (preselectedFiles != null)
@@ -98,10 +110,7 @@ public sealed partial class EncryptorDialogView : UserControl
 
         if (_files.Count > 0)
         {
-            string first = _files[0];
-            string dir = Path.GetDirectoryName(first) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            string baseName = Path.GetFileNameWithoutExtension(first);
-            OutputExeBox.Text = Path.Combine(dir, $"{baseName}_protected.exe");
+            OutputExeBox.Text = BuildDefaultOutputExePath(_files[0]);
         }
 
         if (openPasswordTabFirst)
@@ -111,6 +120,27 @@ public sealed partial class EncryptorDialogView : UserControl
 
         UpdatePcIdHint();
         LoadHardwareDiagnostics();
+        UpdateFooterForActiveTab();
+    }
+
+    private static string BuildDefaultOutputExePath(string firstInput)
+    {
+        string trimmed = firstInput.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string dir = Path.GetDirectoryName(trimmed) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
+        string baseName = Directory.Exists(firstInput)
+            ? Path.GetFileName(trimmed)
+            : Path.GetFileNameWithoutExtension(trimmed);
+        if (string.IsNullOrWhiteSpace(baseName)) baseName = "Protected";
+        return Path.Combine(dir, $"{baseName}_protected.exe");
+    }
+
+    private void OnViewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == VirtualKey.Escape)
+        {
+            e.Handled = true;
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private HardwareBindingFlags GetSelectedBindingFlags()
@@ -133,7 +163,8 @@ public sealed partial class EncryptorDialogView : UserControl
     {
         if (CurrentPcIdHint == null) return;
         string id = HardwareIdService.GetMachineId(GetSelectedBindingFlags());
-        CurrentPcIdHint.Text = $"This PC's Machine ID (ID Key Unlock): {id}";
+        string prefix = LocalizationService.Get("LblThisPcIdShort", _settings.Language);
+        CurrentPcIdHint.Text = $"{prefix} {id}";
     }
 
     private void LoadHardwareDiagnostics()
@@ -146,6 +177,19 @@ public sealed partial class EncryptorDialogView : UserControl
             $"Disk Serial : {(string.IsNullOrEmpty(hw.DiskSerial) ? "(default)" : hw.DiskSerial)}";
     }
 
+    private void UpdateFooterForActiveTab()
+    {
+        if (ConvertAndEncryptBtn == null || CreateOpenPwBtn == null || LaunchCreatedExeButton == null) return;
+        bool isConvert = ModeTabs.SelectedItem == ConvertTabItem;
+        bool isKeygen = ModeTabs.SelectedItem == CreatePasswordTabItem;
+
+        ConvertAndEncryptBtn.Visibility = isConvert ? Visibility.Visible : Visibility.Collapsed;
+        LaunchCreatedExeButton.Visibility = (isConvert && !string.IsNullOrWhiteSpace(_lastCreatedExePath))
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        CreateOpenPwBtn.Visibility = isKeygen ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnTabSelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (ConvertPanel == null) return;
@@ -155,6 +199,8 @@ public sealed partial class EncryptorDialogView : UserControl
 
         if (sender.SelectedItem == CreatePasswordTabItem && !string.IsNullOrWhiteSpace(EncryptionKeyBox.Text))
             KeygenEncryptionKeyBox.Text = EncryptionKeyBox.Text;
+
+        UpdateFooterForActiveTab();
     }
 
     private void OnModeChanged(object sender, RoutedEventArgs e)
@@ -181,10 +227,7 @@ public sealed partial class EncryptorDialogView : UserControl
         }
 
         if (string.IsNullOrWhiteSpace(OutputExeBox.Text) && _files.Count > 0)
-        {
-            string dir = Path.GetDirectoryName(_files[0]) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            OutputExeBox.Text = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(_files[0])}_protected.exe");
-        }
+            OutputExeBox.Text = BuildDefaultOutputExePath(_files[0]);
     }
 
     private async void OnAddFolderClick(object sender, RoutedEventArgs e)
@@ -240,15 +283,14 @@ public sealed partial class EncryptorDialogView : UserControl
     {
         if (_files.Count == 0)
         {
-            ShowConvertStatus(InfoBarSeverity.Warning, "Please choose at least one file to encrypt.");
+            ShowConvertStatus(InfoBarSeverity.Warning, LocalizationService.Get("ValEncryptSelectFile", _settings.Language));
             return;
         }
 
         string outputPath = OutputExeBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(outputPath))
         {
-            string dir = Path.GetDirectoryName(_files[0]) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            outputPath = Path.Combine(dir, $"{Path.GetFileNameWithoutExtension(_files[0])}_protected.exe");
+            outputPath = BuildDefaultOutputExePath(_files[0]);
             OutputExeBox.Text = outputPath;
         }
 
@@ -278,7 +320,7 @@ public sealed partial class EncryptorDialogView : UserControl
             if (result.Success)
             {
                 _lastCreatedExePath = result.OutputPath;
-                LaunchCreatedExeButton.Visibility = Visibility.Visible;
+                UpdateFooterForActiveTab();
             }
             ShowConvertStatus(result.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, result.Message);
         }
@@ -332,7 +374,7 @@ public sealed partial class EncryptorDialogView : UserControl
 
             string openPw = UnlockPasswordService.GenerateOpenPassword(opts);
             GeneratedPasswordBox.Text = openPw;
-            ShowKeygenStatus(InfoBarSeverity.Success, "Open Password generated! Copy and send it to the user.");
+            ShowKeygenStatus(InfoBarSeverity.Success, LocalizationService.Get("MsgOpenPwGenerated", _settings.Language));
         }
         catch (Exception ex)
         {
@@ -346,7 +388,7 @@ public sealed partial class EncryptorDialogView : UserControl
         var dp = new DataPackage();
         dp.SetText(GeneratedPasswordBox.Text);
         Clipboard.SetContent(dp);
-        ShowKeygenStatus(InfoBarSeverity.Informational, "Open Password copied to clipboard.");
+        ShowKeygenStatus(InfoBarSeverity.Informational, LocalizationService.Get("MsgOpenPwCopied", _settings.Language));
     }
 
     private void ShowConvertStatus(InfoBarSeverity severity, string message)
