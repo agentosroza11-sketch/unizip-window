@@ -388,5 +388,22 @@ public sealed class UniZipCoreTests : IDisposable
         Assert.Equal("AgentosUI", defaults.KhmerFallbackFont);
         Assert.Equal(1.25, defaults.KhmerLineHeight);
         Assert.Equal(11, defaults.FontSize);
+
+        // Verify legacy settings.json (without TypographyDefaultsVersion) migrates to new defaults
+        string legacyJson = """{"PrimaryFont":"AgentosUI","KhmerFallbackFont":"AgentosUI","FontSize":13.5,"KhmerLineHeight":1.45}""";
+        var migratedSettings = UniZipSettings.DeserializeAndMigrate(legacyJson, out bool migrated);
+        Assert.True(migrated);
+        Assert.Equal("Segoe UI", migratedSettings.PrimaryFont);
+        Assert.Equal("AgentosUI", migratedSettings.KhmerFallbackFont);
+        Assert.Equal(11, migratedSettings.FontSize);
+        Assert.Equal(1.25, migratedSettings.KhmerLineHeight);
+        Assert.Equal(UniZipSettings.CurrentTypographyDefaultsVersion, migratedSettings.TypographyDefaultsVersion);
+
+        // Verify already-migrated custom settings are NOT overwritten
+        string customJson = """{"PrimaryFont":"Consolas","KhmerFallbackFont":"AgentosUI","FontSize":14,"KhmerLineHeight":1.6,"TypographyDefaultsVersion":1}""";
+        var customSettings = UniZipSettings.DeserializeAndMigrate(customJson, out bool migratedAgain);
+        Assert.False(migratedAgain);
+        Assert.Equal(14, customSettings.FontSize);
+        Assert.Equal(1.6, customSettings.KhmerLineHeight);
     }
 }
