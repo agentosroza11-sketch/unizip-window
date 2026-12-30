@@ -12,8 +12,8 @@ using WinRT.Interop;
 namespace UniZip.App.Services;
 
 /// <summary>
-/// Centralizes WinUI 3 System/Dark/Light theme propagation, 14 built-in Agentech color palettes,
-/// bundled Khmer font resolution, and titlebar / DWM caption syncing across every window and modal.
+/// Centralizes native WinUI 3 System/Dark/Light theme propagation, bundled Khmer font resolution,
+/// and titlebar / DWM caption syncing across every window and modal.
 /// </summary>
 public static class ThemeService
 {
@@ -110,50 +110,11 @@ public static class ThemeService
     public static FontFamily BuildMonoFontFamily() =>
         new($"{BundledMonoFontPath}, Consolas, {BundledUiFontPath}, Leelawadee UI");
 
-    /// <summary>
-    /// Applies the selected color palette brushes onto a root element's resource dictionary
-    /// (and refreshes the element's theme so {ThemeResource} brushes re-evaluate live).
-    /// </summary>
-    public static void ApplyPaletteToElement(FrameworkElement root, UniZipSettings settings, bool isDark)
-    {
-        var palette = ColorPalettes.Resolve(settings.ColorPaletteName);
-        Color baseAccent = ParseHexColor(palette.AccentHex, Color.FromArgb(255, 74, 96, 122));
-
-        // Ensure good contrast for text/buttons in both Dark and Light modes
-        Color primaryFill = isDark ? BlendColor(baseAccent, Colors.White, 0.22) : baseAccent;
-        Color secondaryFill = isDark ? BlendColor(primaryFill, Colors.White, 0.10) : AdjustBrightness(baseAccent, 0.90);
-        Color tertiaryFill = isDark ? AdjustBrightness(primaryFill, 0.88) : AdjustBrightness(baseAccent, 0.80);
-        Color accentText = isDark ? BlendColor(baseAccent, Colors.White, 0.42) : AdjustBrightness(baseAccent, 0.85);
-
-        // Compute readable foreground on the accent button fill
-        double luminance = (0.299 * primaryFill.R + 0.587 * primaryFill.G + 0.114 * primaryFill.B) / 255.0;
-        Color onAccentText = luminance > 0.62 ? Color.FromArgb(255, 16, 20, 24) : Colors.White;
-
-        var res = root.Resources;
-        res["SystemAccentColor"] = primaryFill;
-        res["AccentFillColorDefaultBrush"] = new SolidColorBrush(primaryFill);
-        res["AccentFillColorSecondaryBrush"] = new SolidColorBrush(secondaryFill);
-        res["AccentFillColorTertiaryBrush"] = new SolidColorBrush(tertiaryFill);
-        res["AccentTextFillColorPrimaryBrush"] = new SolidColorBrush(accentText);
-        res["AccentTextFillColorSecondaryBrush"] = new SolidColorBrush(accentText);
-        res["AccentTextFillColorTertiaryBrush"] = new SolidColorBrush(primaryFill);
-        res["TextOnAccentFillColorPrimaryBrush"] = new SolidColorBrush(onAccentText);
-        res["TextOnAccentFillColorSecondaryBrush"] = new SolidColorBrush(onAccentText);
-        res["UniZipActivePaneBorderBrush"] = new SolidColorBrush(primaryFill);
-    }
-
     public static void ApplyToWindow(Window window, FrameworkElement root, UniZipSettings settings, UISettings? uiSettings = null)
     {
         ElementTheme theme = ToElementTheme(settings.ThemeMode);
         bool isDark = IsEffectiveDark(settings.ThemeMode, uiSettings);
 
-        ApplyPaletteToElement(root, settings, isDark);
-
-        // Toggle briefly if already at the same theme so ThemeResource overrides refresh immediately
-        if (root.RequestedTheme == theme && root.IsLoaded)
-        {
-            root.RequestedTheme = isDark ? ElementTheme.Light : ElementTheme.Dark;
-        }
         root.RequestedTheme = theme;
 
         nint hwnd = WindowNative.GetWindowHandle(window);
@@ -184,8 +145,6 @@ public static class ThemeService
 
     public static void ApplyToDialog(ContentDialog dialog, FrameworkElement ownerRoot, UniZipSettings settings)
     {
-        bool isDark = IsEffectiveDark(settings.ThemeMode);
-        ApplyPaletteToElement(dialog, settings, isDark);
         dialog.RequestedTheme = ownerRoot.RequestedTheme;
         dialog.XamlRoot = ownerRoot.XamlRoot;
         dialog.FontFamily = BuildUiFontFamily(settings);

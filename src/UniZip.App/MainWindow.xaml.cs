@@ -277,6 +277,8 @@ public sealed partial class MainWindow : Window
 
     private void OnAddTabButtonClick(TabView sender, object args) => CreateNewTab(ActivePane?.CurrentDirectory);
 
+    private void OnHintNewTabClick(object sender, RoutedEventArgs e) => CreateNewTab(ActivePane?.CurrentDirectory);
+
     private void OnTabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
     {
         if (WorkspaceTabs.TabItems.Count <= 1)
@@ -319,6 +321,15 @@ public sealed partial class MainWindow : Window
     {
         var uiFont = ThemeService.BuildUiFontFamily(_settings);
         WindowRootGrid.Resources["ContentControlThemeFontFamily"] = uiFont;
+
+        var monoFont = ThemeService.BuildMonoFontFamily();
+        HintAddKey.FontFamily = monoFont;
+        HintExtractKey.FontFamily = monoFont;
+        HintEncryptKey.FontFamily = monoFont;
+        HintNewTabKey.FontFamily = monoFont;
+        HintDualPaneKey.FontFamily = monoFont;
+        HintSettingsKey.FontFamily = monoFont;
+        HintShortcutsKey.FontFamily = monoFont;
 
         ThemeService.ApplyToWindow(this, WindowRootGrid, _settings, _uiSettings);
         ShortcutHintsBar.RequestedTheme = WindowRootGrid.RequestedTheme;
@@ -380,9 +391,31 @@ public sealed partial class MainWindow : Window
 
     private void UpdateHintsBarText()
     {
-        HintsBarText.Text = LocalizationService.Get(
-            _isCompactWidth ? "HintsBarCompactText" : "HintsBarText",
-            _settings.Language);
+        AppLanguage lang = _settings.Language;
+        HintAddLabel.Text = LocalizationService.Get("HintAdd", lang);
+        HintExtractLabel.Text = LocalizationService.Get("HintExtract", lang);
+        HintEncryptLabel.Text = LocalizationService.Get("HintEncryptExe", lang);
+        HintNewTabLabel.Text = LocalizationService.Get("HintNewTab", lang);
+        HintDualPaneLabel.Text = LocalizationService.Get("HintDualPane", lang);
+        HintSettingsLabel.Text = LocalizationService.Get("HintSettings", lang);
+        HintShortcutsLabel.Text = LocalizationService.Get("HintShortcuts", lang);
+
+        ToolTipService.SetToolTip(HintAddBtn, LocalizationService.Get("TipAdd", lang));
+        ToolTipService.SetToolTip(HintExtractBtn, LocalizationService.Get("TipExtract", lang));
+        ToolTipService.SetToolTip(HintEncryptBtn, LocalizationService.Get("TipEncryptExe", lang));
+        ToolTipService.SetToolTip(HintNewTabBtn, $"{LocalizationService.Get("ScNewTab", lang)} (Ctrl+Shift+T)");
+        ToolTipService.SetToolTip(HintDualPaneBtn, $"{LocalizationService.Get("DualPaneToggle", lang)} (Ctrl+Shift+D)");
+        ToolTipService.SetToolTip(HintSettingsBtn, $"{LocalizationService.Get("ScSettings", lang)} (Ctrl+,)");
+        ToolTipService.SetToolTip(HintShortcutsBtn, $"{LocalizationService.Get("ScShortcuts", lang)} (Ctrl+Shift+?)");
+        ToolTipService.SetToolTip(HideHintsBarButton, LocalizationService.Get("TipHideHintsBar", lang));
+
+        AutomationProperties.SetName(HintAddBtn, LocalizationService.Get("TipAdd", lang));
+        AutomationProperties.SetName(HintExtractBtn, LocalizationService.Get("TipExtract", lang));
+        AutomationProperties.SetName(HintEncryptBtn, LocalizationService.Get("TipEncryptExe", lang));
+        AutomationProperties.SetName(HintNewTabBtn, LocalizationService.Get("ScNewTab", lang));
+        AutomationProperties.SetName(HintDualPaneBtn, LocalizationService.Get("DualPaneToggle", lang));
+        AutomationProperties.SetName(HintSettingsBtn, LocalizationService.Get("ScSettings", lang));
+        AutomationProperties.SetName(HintShortcutsBtn, LocalizationService.Get("ScShortcuts", lang));
     }
 
     private void UpdateEngineStatus()
@@ -861,7 +894,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnSettingsClick(object sender, RoutedEventArgs e)
     {
-        var dlg = new SettingsDialog(_settings);
+        var dlg = new SettingsDialog(_settings, GetHwnd(), WindowRootGrid.ActualWidth, WindowRootGrid.ActualHeight);
         ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
         await dlg.ShowAsync();
         if (dlg.Applied)
@@ -875,7 +908,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnShortcutsClick(object sender, RoutedEventArgs e)
     {
-        var dlg = new ShortcutsDialog(_settings.Language);
+        var dlg = new ShortcutsDialog(_settings.Language, WindowRootGrid.ActualWidth, WindowRootGrid.ActualHeight);
         ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
         await dlg.ShowAsync();
     }
@@ -1015,7 +1048,7 @@ public sealed partial class MainWindow : Window
 
     private void AdjustFontSize(double delta, bool reset = false)
     {
-        _settings.FontSize = reset ? 12 : Math.Clamp(_settings.FontSize + delta, 9, 22);
+        _settings.FontSize = reset ? 10 : Math.Clamp(_settings.FontSize + delta, 9, 22);
         _settings.Save();
         ApplyTheme();
     }

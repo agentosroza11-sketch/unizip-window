@@ -385,6 +385,6 @@ public sealed class UniZipCoreTests : IDisposable
         Assert.Equal(AppThemeMode.System, defaults.ThemeMode);
         Assert.Equal(ColorPalettes.DefaultPaletteName, defaults.ColorPaletteName);
         Assert.Equal(1.45, defaults.KhmerLineHeight);
-        Assert.Equal(12, defaults.FontSize);
+        Assert.Equal(10, defaults.FontSize);
     }
 }

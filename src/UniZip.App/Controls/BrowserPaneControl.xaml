@@ -6,11 +6,23 @@
     xmlns:models="using:UniZip.Core.Models"
     PointerPressed="OnPanePointerPressed">
 
+    <UserControl.Resources>
+        <Style x:Key="DefaultPaneBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+        <Style x:Key="ActivePaneBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource LayerFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource AccentFillColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="CornerRadius" Value="10" />
+        </Style>
+    </UserControl.Resources>
+
     <Border x:Name="PaneOuterBorder"
-            Background="{ThemeResource LayerFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="1"
-            CornerRadius="10">
+            Style="{StaticResource DefaultPaneBorderStyle}">
         <Grid RowDefinitions="Auto,Auto,Auto,*">
             <!-- Row 0: Compact Pane Header (visible only in dual-pane mode) -->
             <Grid x:Name="PaneHeaderBar"

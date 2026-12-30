@@ -14,15 +14,62 @@
           KeyDown="OnWindowKeyDown"
           SizeChanged="OnWindowRootSizeChanged">
 
+        <Grid.Resources>
+            <Style x:Key="HintButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="6,3" />
+                <Setter Property="MinHeight" Value="26" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="KeycapBorderStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource ControlFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource ControlStrokeColorDefaultBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="4" />
+                <Setter Property="Padding" Value="5,1" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="KeycapTextStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="10.5" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="HintLabelTextStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="11.5" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+        </Grid.Resources>
+
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup>
                 <VisualState x:Name="WideState">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1060" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="TitleBarAppText.Visibility" Value="Visible" />
+                        <Setter Target="EngineStatusText.Visibility" Value="Visible" />
+                        <Setter Target="HintEncryptBtn.Visibility" Value="Visible" />
+                        <Setter Target="HintNewTabBtn.Visibility" Value="Visible" />
+                        <Setter Target="HintDualPaneBtn.Visibility" Value="Visible" />
+                        <Setter Target="HintSettingsBtn.Visibility" Value="Visible" />
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="MediumState">
                     <VisualState.StateTriggers>
                         <AdaptiveTrigger MinWindowWidth="760" />
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="TitleBarAppText.Visibility" Value="Visible" />
                         <Setter Target="EngineStatusText.Visibility" Value="Visible" />
+                        <Setter Target="HintEncryptBtn.Visibility" Value="Visible" />
+                        <Setter Target="HintNewTabBtn.Visibility" Value="Collapsed" />
+                        <Setter Target="HintDualPaneBtn.Visibility" Value="Collapsed" />
+                        <Setter Target="HintSettingsBtn.Visibility" Value="Visible" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="CompactState">
@@ -32,6 +79,10 @@
                     <VisualState.Setters>
                         <Setter Target="TitleBarAppText.Visibility" Value="Collapsed" />
                         <Setter Target="EngineStatusText.Visibility" Value="Collapsed" />
+                        <Setter Target="HintEncryptBtn.Visibility" Value="Collapsed" />
+                        <Setter Target="HintNewTabBtn.Visibility" Value="Collapsed" />
+                        <Setter Target="HintDualPaneBtn.Visibility" Value="Collapsed" />
+                        <Setter Target="HintSettingsBtn.Visibility" Value="Collapsed" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
@@ -218,31 +269,119 @@
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Grid>
 
-        <!-- Row 5: Agentech Rounded Shortcut Hints Bar (Ctrl+Shift+H) -->
+        <!-- Row 5: Fluent Rounded Interactive Shortcut Hints Bar (Ctrl+Shift+H) -->
         <Border x:Name="ShortcutHintsBar"
                 Grid.Row="5"
-                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="10"
-                Margin="6,2,6,6"
-                Padding="12,5">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="HintsBarText"
-                           FontSize="11.5"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" />
-                <Button x:Name="HideHintsBarButton"
-                        Grid.Column="1"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        CornerRadius="6"
-                        Padding="6,2"
-                        Click="OnHideHintsBarClick"
-                        AutomationProperties.Name="Hide Shortcut Hints">
-                    <FontIcon Glyph="&#xE711;" FontSize="10" />
-                </Button>
+                Margin="8,2,8,8"
+                Padding="6,4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <StackPanel Grid.Column="0"
+                            Orientation="Horizontal"
+                            Spacing="2"
+                            VerticalAlignment="Center">
+                    <Button x:Name="HintAddBtn"
+                            Style="{StaticResource HintButtonStyle}"
+                            Click="OnAddClick"
+                            AutomationProperties.Name="Add / Compress (Ctrl+N)">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border Style="{StaticResource KeycapBorderStyle}">
+                                <TextBlock x:Name="HintAddKey" Text="Ctrl+N" Style="{StaticResource KeycapTextStyle}" />
+                            </Border>
+                            <TextBlock x:Name="HintAddLabel" Text="Add" Style="{StaticResource HintLabelTextStyle}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="HintExtractBtn"
+                            Style="{StaticResource HintButtonStyle}"
+                            Click="OnExtractClick"
+                            AutomationProperties.Name="Extract (Ctrl+E)">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border Style="{StaticResource KeycapBorderStyle}">
+                                <TextBlock x:Name="HintExtractKey" Text="Ctrl+E" Style="{StaticResource KeycapTextStyle}" />
+                            </Border>
+                            <TextBlock x:Name="HintExtractLabel" Text="Extract" Style="{StaticResource HintLabelTextStyle}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="HintEncryptBtn"
+                            Style="{StaticResource HintButtonStyle}"
+                            Click="OnEncryptExeClick"
+                            AutomationProperties.Name="Encrypt EXE (Ctrl+Shift+U)">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border Style="{StaticResource KeycapBorderStyle}">
+                                <TextBlock x:Name="HintEncryptKey" Text="Ctrl+Shift+U" Style="{StaticResource KeycapTextStyle}" />
+                            </Border>
+                            <TextBlock x:Name="HintEncryptLabel" Text="Encrypt EXE" Style="{StaticResource HintLabelTextStyle}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="HintNewTabBtn"
+                            Style="{StaticResource HintButtonStyle}"
+                            Click="OnHintNewTabClick"
+                            AutomationProperties.Name="New Tab (Ctrl+Shift+T)">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border Style="{StaticResource KeycapBorderStyle}">
+                                <TextBlock x:Name="HintNewTabKey" Text="Ctrl+Shift+T" Style="{StaticResource KeycapTextStyle}" />
+                            </Border>
+                            <TextBlock x:Name="HintNewTabLabel" Text="New Tab" Style="{StaticResource HintLabelTextStyle}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="HintDualPaneBtn"
+                            Style="{StaticResource HintButtonStyle}"
+                            Click="OnToggleDualPaneClick"
+                            AutomationProperties.Name="Dual Pane (Ctrl+Shift+D)">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border Style="{StaticResource KeycapBorderStyle}">
+                                <TextBlock x:Name="HintDualPaneKey" Text="Ctrl+Shift+D" Style="{StaticResource KeycapTextStyle}" />
+                            </Border>
+                            <TextBlock x:Name="HintDualPaneLabel" Text="Dual Pane" Style="{StaticResource HintLabelTextStyle}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="HintSettingsBtn"
+                            Style="{StaticResource HintButtonStyle}"
+                            Click="OnSettingsClick"
+                            AutomationProperties.Name="Settings (Ctrl+,)">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border Style="{StaticResource KeycapBorderStyle}">
+                                <TextBlock x:Name="HintSettingsKey" Text="Ctrl+," Style="{StaticResource KeycapTextStyle}" />
+                            </Border>
+                            <TextBlock x:Name="HintSettingsLabel" Text="Settings" Style="{StaticResource HintLabelTextStyle}" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button x:Name="HintShortcutsBtn"
+                            Style="{StaticResource HintButtonStyle}"
+                            Click="OnShortcutsClick"
+                            AutomationProperties.Name="Keyboard Shortcuts (Ctrl+Shift+?)">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border Style="{StaticResource KeycapBorderStyle}">
+                                <TextBlock x:Name="HintShortcutsKey" Text="Ctrl+Shift+?" Style="{StaticResource KeycapTextStyle}" />
+                            </Border>
+                            <TextBlock x:Name="HintShortcutsLabel" Text="Shortcuts" Style="{StaticResource HintLabelTextStyle}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Border Width="1"
+                            Height="14"
+                            Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            VerticalAlignment="Center"
+                            Margin="2,0" />
+                    <Button x:Name="HideHintsBarButton"
+                            Style="{StaticResource HintButtonStyle}"
+                            Padding="7,4"
+                            Click="OnHideHintsBarClick"
+                            AutomationProperties.Name="Hide Shortcut Hints">
+                        <FontIcon Glyph="&#xE711;" FontSize="10" />
+                    </Button>
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>

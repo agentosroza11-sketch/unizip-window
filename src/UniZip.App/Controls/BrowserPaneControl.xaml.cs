@@ -97,31 +97,10 @@ public sealed partial class BrowserPaneControl : UserControl
 
     private void UpdatePaneVisualState()
     {
-        if (_isMultiPane && _isActivePane)
-        {
-            PaneOuterBorder.BorderThickness = new Thickness(1.5);
-            if (TryFindResource("UniZipActivePaneBorderBrush", out var brushObj) && brushObj is Brush accentBrush)
-                PaneOuterBorder.BorderBrush = accentBrush;
-            else
-                PaneOuterBorder.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-        }
-        else
-        {
-            PaneOuterBorder.BorderThickness = new Thickness(1);
-            PaneOuterBorder.BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"];
-        }
-    }
-
-    private bool TryFindResource(string key, out object? value)
-    {
-        DependencyObject? cur = this;
-        while (cur != null)
-        {
-            if (cur is FrameworkElement fe && fe.Resources.TryGetValue(key, out value))
-                return true;
-            cur = VisualTreeHelper.GetParent(cur);
-        }
-        return Application.Current.Resources.TryGetValue(key, out value);
+        string styleKey = (_isMultiPane && _isActivePane)
+            ? "ActivePaneBorderStyle"
+            : "DefaultPaneBorderStyle";
+        PaneOuterBorder.Style = (Style)Resources[styleKey];
     }
 
     public void SetCompactMode(bool isCompact)

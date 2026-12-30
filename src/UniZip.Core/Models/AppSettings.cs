@@ -28,7 +28,7 @@ public sealed class UniZipSettings
     public string ColorPaletteName { get; set; } = ColorPalettes.DefaultPaletteName;
     public string PrimaryFont { get; set; } = "AgentosUI";
     public string KhmerFallbackFont { get; set; } = "AgentosUI";
-    public double FontSize { get; set; } = 12;
+    public double FontSize { get; set; } = 10;
     public double KhmerLineHeight { get; set; } = 1.45;
     public bool ShowShortcutHintsBar { get; set; } = true;
     public ArchiveFormat DefaultArchiveFormat { get; set; } = ArchiveFormat.SevenZip;
@@ -54,7 +54,7 @@ public sealed class UniZipSettings
                     if (string.IsNullOrWhiteSpace(loaded.ColorPaletteName))
                         loaded.ColorPaletteName = ColorPalettes.DefaultPaletteName;
                     if (loaded.FontSize < 9 || loaded.FontSize > 24)
-                        loaded.FontSize = 12;
+                        loaded.FontSize = 10;
                     if (loaded.KhmerLineHeight < 1.1 || loaded.KhmerLineHeight > 2.2)
                         loaded.KhmerLineHeight = 1.45;
                     return loaded;
