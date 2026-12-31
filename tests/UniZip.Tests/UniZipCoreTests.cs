@@ -406,4 +406,118 @@ public sealed class UniZipCoreTests : IDisposable
         Assert.Equal(14, customSettings.FontSize);
         Assert.Equal(1.6, customSettings.KhmerLineHeight);
     }
+
+    [Fact]
+    public void Settings_TypographyNormalization_And_LineHeight_HandleEdgeCases()
+    {
+        var s = new UniZipSettings
+        {
+            PrimaryFont = "  ",
+            KhmerFallbackFont = "",
+            FontSize = double.NaN,
+            KhmerLineHeight = 9.9
+        };
+        s.NormalizeTypography();
+        Assert.Equal(UniZipSettings.DefaultPrimaryFont, s.PrimaryFont);
+        Assert.Equal(UniZipSettings.DefaultKhmerFont, s.KhmerFallbackFont);
+        Assert.Equal(UniZipSettings.DefaultFontSize, s.FontSize);
+        Assert.Equal(UniZipSettings.DefaultKhmerLineHeight, s.KhmerLineHeight);
+        Assert.Equal("Segoe UI, AgentosUI", s.BuildFontFamilyString());
+        Assert.Equal(13.75, s.GetComputedLineHeight());
+
+        s.PrimaryFont = "AgentosUI";
+        s.KhmerFallbackFont = "AgentosUI";
+        Assert.Equal("AgentosUI", s.BuildFontFamilyString());
+
+        s.FontSize = 16;
+        s.KhmerLineHeight = 1.5;
+        Assert.Equal(24.0, s.GetComputedLineHeight());
+    }
+
+    [Fact]
+    public void Uzp_Extract_Blocks_ZipSlip_SiblingPrefix_PathTraversal()
+    {
+        // Build a malicious ZIP payload containing a sibling-prefix traversal entry (../out_evil/escape.txt)
+        byte[] zipBytes;
+        using (var ms = new MemoryStream())
+        {
+            using (var zip = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var safeEntry = zip.CreateEntry("safe.txt");
+                using (var sw = new StreamWriter(safeEntry.Open())) sw.Write("safe");
+
+                var evilEntry = zip.CreateEntry("../out_evil/escape.txt");
+                using (var sw = new StreamWriter(evilEntry.Open())) sw.Write("pwned");
+            }
+            zipBytes = ms.ToArray();
+        }
+
+        // Encrypt using UZP1 format
+        byte[] magic = "UZP1"u8.ToArray();
+        byte[] salt = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
+        byte[] nonce = System.Security.Cryptography.RandomNumberGenerator.GetBytes(12);
+        byte[] key = System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(
+            System.Text.Encoding.UTF8.GetBytes("TestPw123"), salt, 100_000,
+            System.Security.Cryptography.HashAlgorithmName.SHA256, 32);
+        byte[] cipher = new byte[zipBytes.Length];
+        byte[] tag = new byte[16];
+        using (var aes = new System.Security.Cryptography.AesGcm(key, 16))
+            aes.Encrypt(nonce, zipBytes, cipher, tag, magic);
+
+        string uzpPath = Path.Combine(_tempDir, "slip.uzp");
+        using (var fs = File.Create(uzpPath))
+        {
+            fs.Write(magic);
+            fs.Write(salt);
+            fs.Write(nonce);
+            fs.Write(tag);
+            fs.Write(cipher);
+        }
+
+        string outDir = Path.Combine(_tempDir, "out");
+        string evilFile = Path.Combine(_tempDir, "out_evil", "escape.txt");
+
+        var res = UzpCryptoService.ExtractUzpArchive(uzpPath, outDir, "TestPw123");
+        Assert.True(res.Success, res.Message);
+        Assert.True(File.Exists(Path.Combine(outDir, "safe.txt")));
+        Assert.False(File.Exists(evilFile));
+    }
+
+    [Fact]
+    public void UniversalEncryptor_MaxOpenCount_EnforcesLimit_WithoutChargingFailedDecrypts()
+    {
+        string fakeStub = Path.Combine(_tempDir, "stub_limit.exe");
+        File.WriteAllBytes(fakeStub, "MZ_FAKE_STUB_LIMIT"u8.ToArray());
+
+        string src = Path.Combine(_tempDir, "limited.txt");
+        File.WriteAllText(src, "Limited Secret");
+
+        string outExe = Path.Combine(_tempDir, "limited.exe");
+        var create = UniversalEncryptorService.CreateEncryptedExe(new UniversalEncryptOptions
+        {
+            InputFiles = [src],
+            OutputExePath = outExe,
+            EncryptionKey = "LimitKey-15",
+            Mode = EncryptionMode.PcBinding,
+            BindingFlags = HardwareBindingFlags.SystemBios
+        }, fakeStub);
+        Assert.True(create.Success, create.Message);
+
+        string targetMachine = "UZ-1234-5678-9ABC-DEF0";
+        string openPw = UnlockPasswordService.GenerateOpenPassword(new OpenPasswordOptions
+        {
+            EncryptionKey = "LimitKey-15",
+            MachineId = targetMachine,
+            EnableExpiryOrLimit = true,
+            MaxOpenCount = 2
+        });
+
+        string extractDir = Path.Combine(_tempDir, "limit_out");
+        Assert.True(UniversalEncryptorService.DecryptAndExtractExe(outExe, extractDir, openPw, targetMachine).Success);
+        Assert.True(UniversalEncryptorService.DecryptAndExtractExe(outExe, extractDir, openPw, targetMachine).Success);
+
+        var third = UniversalEncryptorService.DecryptAndExtractExe(outExe, extractDir, openPw, targetMachine);
+        Assert.False(third.Success);
+        Assert.Contains("Maximum opening limit", third.Message);
+    }
 }

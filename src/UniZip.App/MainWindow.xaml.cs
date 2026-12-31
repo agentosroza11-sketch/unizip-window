@@ -34,6 +34,9 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? _toastCts;
     private bool _isCompactWidth;
     private bool _startupExecuted;
+    private bool _isDialogOpen;
+
+    public ElementTheme CurrentRequestedTheme => WindowRootGrid.RequestedTheme;
 
     private TabWorkspaceState? CurrentTabState =>
         (WorkspaceTabs.SelectedItem as TabViewItem)?.Tag as TabWorkspaceState;
@@ -48,14 +51,15 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarDragRegion);
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1200, 760));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1240, 800));
         ModalWindowHelper.ApplyRoundedWindowCorners(GetHwnd());
 
         string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "UniZip.ico");
         if (File.Exists(iconPath))
             AppWindow.SetIcon(iconPath);
 
-        _uiSettings.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyTheme);
+        _uiSettings.ColorValuesChanged += OnSystemColorValuesChanged;
+        Closed += (_, _) => _uiSettings.ColorValuesChanged -= OnSystemColorValuesChanged;
 
         // Create initial tab
         string? firstPath = initialPaths?.FirstOrDefault();
@@ -90,6 +94,23 @@ public sealed partial class MainWindow : Window
                 if (capturedPaths.Count > 0 && !string.IsNullOrWhiteSpace(startupAction) && startupAction != "open")
                     await ExecuteStartupActionAsync(capturedPaths, startupAction);
             };
+        }
+    }
+
+    private void OnSystemColorValuesChanged(UISettings sender, object args)
+        => DispatcherQueue.TryEnqueue(ApplyTheme);
+
+    private async Task<ContentDialogResult> ShowDialogGuardedAsync(ContentDialog dialog)
+    {
+        if (_isDialogOpen) return ContentDialogResult.None;
+        _isDialogOpen = true;
+        try
+        {
+            return await dialog.ShowAsync();
+        }
+        finally
+        {
+            _isDialogOpen = false;
         }
     }
 
@@ -279,6 +300,8 @@ public sealed partial class MainWindow : Window
 
     private void OnHintNewTabClick(object sender, RoutedEventArgs e) => CreateNewTab(ActivePane?.CurrentDirectory);
 
+    private void OnHintRefreshClick(object sender, RoutedEventArgs e) => ActivePane?.Refresh();
+
     private void OnTabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
     {
         if (WorkspaceTabs.TabItems.Count <= 1)
@@ -326,16 +349,19 @@ public sealed partial class MainWindow : Window
         HintAddKey.FontFamily = monoFont;
         HintExtractKey.FontFamily = monoFont;
         HintEncryptKey.FontFamily = monoFont;
-        HintNewTabKey.FontFamily = monoFont;
-        HintDualPaneKey.FontFamily = monoFont;
         HintSettingsKey.FontFamily = monoFont;
         HintShortcutsKey.FontFamily = monoFont;
+        HintHideBarKey.FontFamily = monoFont;
 
         ThemeService.ApplyToWindow(this, WindowRootGrid, _settings, _uiSettings);
         ShortcutHintsBar.RequestedTheme = WindowRootGrid.RequestedTheme;
 
-        bool isDark = ThemeService.IsEffectiveDark(_settings.ThemeMode, _uiSettings);
-        ThemeToggleIcon.Glyph = isDark ? "\uE706" : "\uE708";
+        ThemeToggleIcon.Glyph = _settings.ThemeMode switch
+        {
+            AppThemeMode.Dark => "\uE708",
+            AppThemeMode.Light => "\uE706",
+            _ => "\uE793"
+        };
 
         foreach (var pane in EnumerateAllPanes())
             pane.ApplySettings(_settings, WindowRootGrid.RequestedTheme);
@@ -395,27 +421,24 @@ public sealed partial class MainWindow : Window
         HintAddLabel.Text = LocalizationService.Get("HintAdd", lang);
         HintExtractLabel.Text = LocalizationService.Get("HintExtract", lang);
         HintEncryptLabel.Text = LocalizationService.Get("HintEncryptExe", lang);
-        HintNewTabLabel.Text = LocalizationService.Get("HintNewTab", lang);
-        HintDualPaneLabel.Text = LocalizationService.Get("HintDualPane", lang);
         HintSettingsLabel.Text = LocalizationService.Get("HintSettings", lang);
         HintShortcutsLabel.Text = LocalizationService.Get("HintShortcuts", lang);
+        HintHideBarLabel.Text = LocalizationService.Get("HintHideBar", lang);
 
         ToolTipService.SetToolTip(HintAddBtn, LocalizationService.Get("TipAdd", lang));
         ToolTipService.SetToolTip(HintExtractBtn, LocalizationService.Get("TipExtract", lang));
         ToolTipService.SetToolTip(HintEncryptBtn, LocalizationService.Get("TipEncryptExe", lang));
-        ToolTipService.SetToolTip(HintNewTabBtn, $"{LocalizationService.Get("ScNewTab", lang)} (Ctrl+Shift+T)");
-        ToolTipService.SetToolTip(HintDualPaneBtn, $"{LocalizationService.Get("DualPaneToggle", lang)} (Ctrl+Shift+D)");
         ToolTipService.SetToolTip(HintSettingsBtn, $"{LocalizationService.Get("ScSettings", lang)} (Ctrl+,)");
         ToolTipService.SetToolTip(HintShortcutsBtn, $"{LocalizationService.Get("ScShortcuts", lang)} (Ctrl+Shift+?)");
+        ToolTipService.SetToolTip(HintHideBarBtn, LocalizationService.Get("TipHideHintsBar", lang));
         ToolTipService.SetToolTip(HideHintsBarButton, LocalizationService.Get("TipHideHintsBar", lang));
 
         AutomationProperties.SetName(HintAddBtn, LocalizationService.Get("TipAdd", lang));
         AutomationProperties.SetName(HintExtractBtn, LocalizationService.Get("TipExtract", lang));
         AutomationProperties.SetName(HintEncryptBtn, LocalizationService.Get("TipEncryptExe", lang));
-        AutomationProperties.SetName(HintNewTabBtn, LocalizationService.Get("ScNewTab", lang));
-        AutomationProperties.SetName(HintDualPaneBtn, LocalizationService.Get("DualPaneToggle", lang));
         AutomationProperties.SetName(HintSettingsBtn, LocalizationService.Get("ScSettings", lang));
         AutomationProperties.SetName(HintShortcutsBtn, LocalizationService.Get("ScShortcuts", lang));
+        AutomationProperties.SetName(HintHideBarBtn, LocalizationService.Get("TipHideHintsBar", lang));
     }
 
     private void UpdateEngineStatus()
@@ -474,7 +497,7 @@ public sealed partial class MainWindow : Window
             primaryButtonText: LocalizationService.Get("UnlockBtn", _settings.Language),
             closeButtonText: LocalizationService.Get("Cancel", _settings.Language),
             iconGlyph: "\uE72E");
-        return await dlg.ShowAsync() == ContentDialogResult.Primary ? pwBox.Password : null;
+        return await ShowDialogGuardedAsync(dlg) == ContentDialogResult.Primary ? pwBox.Password : null;
     }
 
     private async Task OpenArchiveInPaneAsync(BrowserPaneControl pane, string archivePath)
@@ -490,6 +513,20 @@ public sealed partial class MainWindow : Window
         {
             var entries = await Task.Run(() => _archiveService.ListArchiveEntries(archivePath, password));
             pane.ShowArchiveEntries(archivePath, password, entries);
+        }
+        catch (Exception ex) when (password == null && ex.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
+        {
+            password = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(archivePath)}");
+            if (password == null) return;
+            try
+            {
+                var entries = await Task.Run(() => _archiveService.ListArchiveEntries(archivePath, password));
+                pane.ShowArchiveEntries(archivePath, password, entries);
+            }
+            catch (Exception retryEx)
+            {
+                ShowBanner(InfoBarSeverity.Error, $"{LocalizationService.Get("MsgOpenArchiveError", _settings.Language)} {retryEx.Message}");
+            }
         }
         catch (Exception ex)
         {
@@ -594,15 +631,7 @@ public sealed partial class MainWindow : Window
             case "extract-smart":
             {
                 string dir = Path.GetDirectoryName(targetPath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-                string? pw = null;
-                if (targetPath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase))
-                {
-                    pw = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(targetPath)}");
-                    if (pw == null) return;
-                }
-                var res = await _archiveService.ExtractSmartAsync(targetPath, dir, pw, propagateMotw: true);
-                ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
-                ActivePane?.Refresh();
+                await RunExtractWithProgressAsync(targetPath, dir, smart: true, propagateMotw: true);
                 break;
             }
             case "hash":
@@ -643,14 +672,46 @@ public sealed partial class MainWindow : Window
             destinationDir = folder.Path;
         }
 
+        await RunExtractWithProgressAsync(archivePath, destinationDir, smart: false, propagateMotw: false);
+    }
+
+    private async Task RunExtractWithProgressAsync(string archivePath, string destinationDir, bool smart, bool propagateMotw)
+    {
+        string name = Path.GetFileName(archivePath);
         string? pw = ActivePane?.CurrentArchivePassword;
         if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(pw))
         {
-            pw = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(archivePath)}");
+            pw = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {name}");
             if (pw == null) return;
         }
 
-        var res = await _archiveService.ExtractArchiveAsync(archivePath, destinationDir, pw);
+        var progWin = new ArchiveProgressWindow(
+            _settings,
+            name,
+            LocalizationService.Get("ExtractingTitle", _settings.Language));
+        progWin.Activate();
+
+        var res = await progWin.RunOperationAsync(async (progress, pause, ct) =>
+        {
+            ArchiveOperationResult last = new() { Success = false };
+            for (int attempt = 0; ; attempt++)
+            {
+                last = smart
+                    ? await _archiveService.ExtractSmartAsync(archivePath, destinationDir, pw, propagateMotw, ct, progress, pause)
+                    : await _archiveService.ExtractArchiveAsync(archivePath, destinationDir, pw, ct, progress, pause);
+
+                if (!last.Success && attempt < 3 && !ct.IsCancellationRequested &&
+                    last.Message.Contains("password", StringComparison.OrdinalIgnoreCase))
+                {
+                    pw = await progWin.PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {name}");
+                    if (pw == null) return last;
+                    continue;
+                }
+                break;
+            }
+            return last;
+        }, autoCloseOnSuccess: true);
+
         ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
         ActivePane?.Refresh();
     }
@@ -675,10 +736,16 @@ public sealed partial class MainWindow : Window
 
     private async Task OpenCompressDialogWithPathsAsync(List<string> paths, ArchiveFormat? overrideFormat)
     {
-        var dlg = new CompressDialog(GetHwnd(), paths, _settings, overrideFormat);
+        var dlg = new CompressDialog(
+            GetHwnd(),
+            paths,
+            _settings,
+            overrideFormat,
+            WindowRootGrid.ActualWidth,
+            WindowRootGrid.ActualHeight);
         ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
 
-        await dlg.ShowAsync();
+        await ShowDialogGuardedAsync(dlg);
         if (dlg.SwitchToEncryptExe)
         {
             await OpenEncryptorWithPathsAsync(dlg.SelectedInputPaths, openPasswordTabFirst: false);
@@ -711,22 +778,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        var folderPicker = new FolderPicker();
-        folderPicker.FileTypeFilter.Add("*");
-        InitializeWithWindow.Initialize(folderPicker, GetHwnd());
-        var folder = await folderPicker.PickSingleFolderAsync();
-        if (folder == null) return;
-
-        string? pw = ActivePane?.CurrentArchivePassword;
-        if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(pw))
-        {
-            pw = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(archivePath)}");
-            if (pw == null) return;
-        }
-
-        var res = await _archiveService.ExtractArchiveAsync(archivePath, folder.Path, pw);
-        ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
-        ActivePane?.Refresh();
+        await ExtractSpecificArchiveAsync(archivePath, null);
     }
 
     private async void OnTestClick(object sender, RoutedEventArgs e)
@@ -814,20 +866,26 @@ public sealed partial class MainWindow : Window
         var targets = GetSelectedItems().Where(i => !i.IsArchiveEntry && !i.IsDrive).ToList();
         if (targets.Count == 0) return;
 
-        string prompt = _settings.Language == AppLanguage.Khmer
+        AppLanguage lang = _settings.Language;
+        string prompt = lang == AppLanguage.Khmer
             ? $"តើអ្នកប្រាកដជាចង់លុប {targets.Count} ធាតុជាអចិន្ត្រៃយ៍មែនទេ?"
             : $"Permanently delete {targets.Count} item(s)?";
 
-        var confirm = ModalWindowHelper.CreateRoundedDialog(
+        string previewNames = string.Join("\n", targets.Take(5).Select(t => $"• {t.Name}"));
+        if (targets.Count > 5)
+            previewNames += $"\n• ... (+{targets.Count - 5})";
+
+        var confirm = ModalWindowHelper.CreateDestructiveConfirmDialog(
             WindowRootGrid,
             _settings,
-            LocalizationService.Get("ConfirmDeleteTitle", _settings.Language),
-            new TextBlock { Text = prompt, TextWrapping = TextWrapping.Wrap },
-            primaryButtonText: LocalizationService.Get("Delete", _settings.Language),
-            closeButtonText: LocalizationService.Get("Cancel", _settings.Language),
-            iconGlyph: "\uE74D");
+            LocalizationService.Get("ConfirmDeleteTitle", lang),
+            prompt,
+            LocalizationService.Get("DeleteTargetsSummary", lang),
+            previewNames,
+            destructiveButtonText: LocalizationService.Get("Delete", lang),
+            cancelButtonText: LocalizationService.Get("Cancel", lang));
 
-        if (await confirm.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await ShowDialogGuardedAsync(confirm) != ContentDialogResult.Primary) return;
 
         foreach (var t in targets)
         {
@@ -863,7 +921,7 @@ public sealed partial class MainWindow : Window
             closeButtonText: LocalizationService.Get("CloseModal", lang),
             defaultButton: ContentDialogButton.Close,
             iconGlyph: "\uE946");
-        await dlg.ShowAsync();
+        await ShowDialogGuardedAsync(dlg);
     }
 
     private async void OnEncryptExeClick(object sender, RoutedEventArgs e)
@@ -876,9 +934,15 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var dlg = new EncryptorDialog(GetHwnd(), _settings, selected, openPasswordTabFirst: openPasswordTabFirst);
+            var dlg = new EncryptorDialog(
+                GetHwnd(),
+                _settings,
+                selected,
+                openPasswordTabFirst: openPasswordTabFirst,
+                hostWidth: WindowRootGrid.ActualWidth,
+                hostHeight: WindowRootGrid.ActualHeight);
             ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
-            await dlg.ShowAsync();
+            await ShowDialogGuardedAsync(dlg);
             ActivePane?.Refresh();
         }
         catch (Exception ex)
@@ -894,9 +958,10 @@ public sealed partial class MainWindow : Window
 
     private async void OnSettingsClick(object sender, RoutedEventArgs e)
     {
+        if (_isDialogOpen) return;
         var dlg = new SettingsDialog(_settings, GetHwnd(), WindowRootGrid.ActualWidth, WindowRootGrid.ActualHeight);
         ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
-        await dlg.ShowAsync();
+        await ShowDialogGuardedAsync(dlg);
         if (dlg.Applied)
         {
             ApplyTheme();
@@ -908,16 +973,18 @@ public sealed partial class MainWindow : Window
 
     private async void OnShortcutsClick(object sender, RoutedEventArgs e)
     {
+        if (_isDialogOpen) return;
         var dlg = new ShortcutsDialog(_settings.Language, WindowRootGrid.ActualWidth, WindowRootGrid.ActualHeight);
         ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
-        await dlg.ShowAsync();
+        await ShowDialogGuardedAsync(dlg);
     }
 
     private async Task ShowHashDialogAsync(string filePath)
     {
+        if (_isDialogOpen) return;
         var dlg = new HashDialog(filePath, _settings.Language);
         ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
-        await dlg.ShowAsync();
+        await ShowDialogGuardedAsync(dlg);
     }
 
     private async void OnHashClick(object sender, RoutedEventArgs e)
@@ -933,18 +1000,20 @@ public sealed partial class MainWindow : Window
 
     private async void OnSplitCombineClick(object sender, RoutedEventArgs e)
     {
+        if (_isDialogOpen) return;
         var item = GetSelectedItems().FirstOrDefault(i => !i.IsDirectory && !i.IsArchiveEntry && File.Exists(i.FullPath));
         var dlg = new SplitCombineDialog(item?.FullPath, _settings.Language);
         ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
-        await dlg.ShowAsync();
+        await ShowDialogGuardedAsync(dlg);
         ActivePane?.Refresh();
     }
 
     private async void OnBenchmarkClick(object sender, RoutedEventArgs e)
     {
+        if (_isDialogOpen) return;
         var dlg = new BenchmarkDialog(_settings.Language);
         ThemeService.ApplyToDialog(dlg, WindowRootGrid, _settings);
-        await dlg.ShowAsync();
+        await ShowDialogGuardedAsync(dlg);
     }
 
     private async void OnExtractSmartClick(object sender, RoutedEventArgs e)
@@ -956,15 +1025,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         string dir = Path.GetDirectoryName(archivePath) ?? Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-        string? pw = ActivePane?.CurrentArchivePassword;
-        if (archivePath.EndsWith(".uzp", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(pw))
-        {
-            pw = await PromptPasswordAsync($"{LocalizationService.Get("UnlockBtn", _settings.Language)} {Path.GetFileName(archivePath)}");
-            if (pw == null) return;
-        }
-        var res = await _archiveService.ExtractSmartAsync(archivePath, dir, pw, propagateMotw: true);
-        ShowBanner(res.Success ? InfoBarSeverity.Success : InfoBarSeverity.Error, res.Message);
-        ActivePane?.Refresh();
+        await RunExtractWithProgressAsync(archivePath, dir, smart: true, propagateMotw: true);
     }
 
     private async void OnNewFolderClick(object sender, RoutedEventArgs e)
@@ -981,7 +1042,7 @@ public sealed partial class MainWindow : Window
             closeButtonText: LocalizationService.Get("Cancel", _settings.Language),
             iconGlyph: "\uE8F4");
 
-        if (await dlg.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text))
+        if (await ShowDialogGuardedAsync(dlg) == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text))
         {
             try
             {
@@ -1006,7 +1067,7 @@ public sealed partial class MainWindow : Window
             closeButtonText: LocalizationService.Get("Cancel", _settings.Language),
             iconGlyph: "\uE8AC");
 
-        if (await dlg.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text))
+        if (await ShowDialogGuardedAsync(dlg) == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text))
         {
             try
             {
@@ -1048,16 +1109,22 @@ public sealed partial class MainWindow : Window
 
     private void AdjustFontSize(double delta, bool reset = false)
     {
-        _settings.FontSize = reset ? UniZipSettings.DefaultFontSize : Math.Clamp(_settings.FontSize + delta, 9, 22);
+        _settings.FontSize = reset ? UniZipSettings.DefaultFontSize : Math.Clamp(_settings.FontSize + delta, 8, 24);
         _settings.Save();
         ApplyTheme();
     }
 
+    private static bool IsTextInputFocused(object? source) =>
+        source is TextBox or PasswordBox or AutoSuggestBox or RichEditBox;
+
     private void OnWindowKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (_isDialogOpen) return;
+
         bool ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         bool shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
         bool alt = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Menu).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        bool inTextInput = IsTextInputFocused(e.OriginalSource);
 
         if (ctrl && shift && e.Key == VirtualKey.H)
         {
@@ -1152,22 +1219,22 @@ public sealed partial class MainWindow : Window
             OnTestClick(this, new RoutedEventArgs());
             e.Handled = true;
         }
-        else if (ctrl && e.Key == VirtualKey.V && e.OriginalSource is not TextBox)
+        else if (ctrl && e.Key == VirtualKey.V && !inTextInput)
         {
             PasteClipboardItems();
             e.Handled = true;
         }
-        else if ((alt && e.Key == VirtualKey.Up) || (e.Key == VirtualKey.Back && e.OriginalSource is not TextBox))
+        else if ((alt && e.Key == VirtualKey.Up) || (e.Key == VirtualKey.Back && !inTextInput))
         {
             ActivePane?.NavigateUp();
             e.Handled = true;
         }
-        else if (e.Key == VirtualKey.F2 && e.OriginalSource is not TextBox)
+        else if (e.Key == VirtualKey.F2 && !inTextInput)
         {
             OnRenameClick(this, new RoutedEventArgs());
             e.Handled = true;
         }
-        else if (e.Key == VirtualKey.F7 && e.OriginalSource is not TextBox)
+        else if (e.Key == VirtualKey.F7 && !inTextInput)
         {
             OnNewFolderClick(this, new RoutedEventArgs());
             e.Handled = true;

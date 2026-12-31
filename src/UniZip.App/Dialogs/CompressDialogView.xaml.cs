@@ -32,7 +32,9 @@ public sealed partial class CompressDialogView : UserControl
         IEnumerable<string> inputPaths,
         UniZipSettings settings,
         ArchiveFormat? overrideFormat = null,
-        bool isStandaloneWindow = false)
+        bool isStandaloneWindow = false,
+        double hostWidth = 0,
+        double hostHeight = 0)
     {
         InitializeComponent();
         _ownerHwnd = ownerHwnd;
@@ -40,10 +42,18 @@ public sealed partial class CompressDialogView : UserControl
 
         FontFamily = ThemeService.BuildUiFontFamily(settings);
 
-        if (!isStandaloneWindow)
+        if (isStandaloneWindow)
         {
-            RootPanel.Width = 712;
-            RootPanel.MaxHeight = 720;
+            HeaderGrid.Margin = new Thickness(20, 14, 14, 0);
+            ArchiveTabs.Margin = new Thickness(16, 0, 16, 0);
+            BodyHostGrid.Margin = new Thickness(20, 0, 14, 4);
+            StandaloneFooterBorder.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            RootPanel.MinWidth = hostWidth > 0 ? Math.Clamp(hostWidth - 110, 460, 610) : 580;
+            RootPanel.MaxHeight = hostHeight > 0 ? Math.Clamp(hostHeight - 150, 360, 560) : 540;
+            StandaloneFooterBorder.Visibility = Visibility.Collapsed;
         }
 
         TitleText.Text = LocalizationService.Get("CompressTitle", _lang);
@@ -260,23 +270,31 @@ public sealed partial class CompressDialogView : UserControl
 
     private void OnPrimaryClick(object sender, RoutedEventArgs e)
     {
+        if (TrySubmit())
+        {
+            Completed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public bool TrySubmit()
+    {
         if (_inputs.Count == 0)
         {
             ShowValidation(LocalizationService.Get("ValAddAtLeastOne", _lang));
-            return;
+            return false;
         }
 
         if (string.IsNullOrWhiteSpace(OutputPathBox.Text))
         {
             ShowValidation(LocalizationService.Get("ValOutputPathRequired", _lang));
-            return;
+            return false;
         }
 
         ArchiveFormat fmt = (ArchiveFormat)Math.Clamp(FormatCombo.SelectedIndex, 0, 5);
         if (fmt == ArchiveFormat.Uzp && string.IsNullOrWhiteSpace(PasswordBox.Password))
         {
             ShowValidation(LocalizationService.Get("ValUzpPasswordRequired", _lang));
-            return;
+            return false;
         }
 
         CompressionLevelOption lvl = LevelCombo.SelectedIndex switch
@@ -316,7 +334,7 @@ public sealed partial class CompressDialogView : UserControl
             TestAfterArchiving = TestAfterCheck.IsChecked == true
         };
 
-        Completed?.Invoke(this, EventArgs.Empty);
+        return true;
     }
 
     private void ShowValidation(string msg)

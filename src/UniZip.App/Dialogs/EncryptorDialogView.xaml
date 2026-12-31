@@ -6,30 +6,24 @@
     KeyDown="OnViewKeyDown">
 
     <Grid x:Name="RootPanel"
-          RowDefinitions="Auto,Auto,*,Auto">
+          RowDefinitions="Auto,Auto,*,Auto"
+          RowSpacing="10">
 
-        <!-- Row 0: Header Bar with Icon, Title, Drag Area & Right-Side X Close Button -->
-        <Grid Grid.Row="0"
+        <!-- Row 0: Universal Modal Header -->
+        <Grid x:Name="HeaderGrid"
+              Grid.Row="0"
               ColumnDefinitions="*,Auto"
-              Padding="22,18,16,8">
+              HorizontalAlignment="Stretch">
             <Grid x:Name="DragRegion" Grid.Column="0" Background="Transparent" Padding="0,2,8,2">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Width="32"
-                            Height="32">
-                        <FontIcon Glyph="&#xE72E;"
-                                  FontSize="16"
-                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                  HorizontalAlignment="Center"
-                                  VerticalAlignment="Center" />
-                    </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <FontIcon Glyph="&#xE72E;"
+                              FontSize="15"
+                              VerticalAlignment="Center"
+                              AutomationProperties.AccessibilityView="Raw" />
                     <TextBlock x:Name="TitleText"
                                Text="Universal File Encryptor (EXE)"
-                               FontSize="17"
-                               FontWeight="SemiBold"
+                               Style="{StaticResource AppSectionTitleStyle}"
+                               FontSize="15"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -38,21 +32,23 @@
                     Grid.Column="1"
                     Background="Transparent"
                     BorderThickness="0"
-                    CornerRadius="8"
-                    Padding="9,7"
+                    CornerRadius="6"
+                    Padding="8,6"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
                     Click="OnCloseClick"
+                    AutomationProperties.AutomationId="ModalCloseButton"
                     AutomationProperties.Name="Close">
-                <FontIcon Glyph="&#xE711;" FontSize="12" />
+                <FontIcon Glyph="&#xE8BB;" FontSize="12" />
             </Button>
         </Grid>
 
-        <!-- Row 1: Mode Tabs -->
+        <!-- Row 1: Native WinUI 3 SelectorBar -->
         <SelectorBar x:Name="ModeTabs"
                      Grid.Row="1"
-                     Margin="18,0,18,4"
-                     SelectionChanged="OnTabSelectionChanged">
+                     SelectionChanged="OnTabSelectionChanged"
+                     AutomationProperties.AutomationId="EncryptorSelectorBar"
+                     AutomationProperties.Name="Encryptor sections">
             <SelectorBarItem x:Name="ConvertTabItem" Text="Convert &amp; Encrypt" IsSelected="True">
                 <SelectorBarItem.Icon>
                     <FontIcon Glyph="&#xE72E;" />
@@ -70,25 +66,24 @@
             </SelectorBarItem>
         </SelectorBar>
 
-        <!-- Row 2: Tab Panels (with 16px right scrollbar gutter) -->
-        <Grid Grid.Row="2" Padding="22,4,10,8">
+        <!-- Row 2: Tab Panels -->
+        <Grid x:Name="BodyHostGrid" Grid.Row="2">
             <!-- Tab 1: Convert & Encrypt -->
             <ScrollViewer x:Name="ConvertPanel"
                           VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="8" Padding="0,2,16,8">
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="0,0,14,0">
+                <StackPanel Spacing="8">
                     <!-- File List -->
-                    <ListView x:Name="FileListView"
-                              Height="68"
-                              SelectionMode="Extended"
-                              Background="{ThemeResource LayerFillColorDefaultBrush}"
-                              BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                              BorderThickness="1"
-                              CornerRadius="10" />
+                    <Border Style="{StaticResource AppSettingsRowStyle}" Padding="4">
+                        <ListView x:Name="FileListView"
+                                  Height="64"
+                                  SelectionMode="Extended" />
+                    </Border>
 
                     <!-- File Action Buttons + Backup Toggle -->
                     <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
-                        <Button x:Name="AddFilesBtn" Content="Choose files to be encrypted..." Click="OnAddFilesClick" />
+                        <Button x:Name="AddFilesBtn" Content="Choose files..." Click="OnAddFilesClick" />
                         <Button x:Name="AddFolderBtn" Grid.Column="1" Content="Add Folder..." Click="OnAddFolderClick" />
                         <Button x:Name="RemoveSelectedBtn" Grid.Column="2" Content="Remove selected" Click="OnRemoveSelectedClick" />
                         <CheckBox x:Name="BackupBakCheck"
@@ -98,8 +93,8 @@
                                   IsChecked="True" />
                     </Grid>
 
-                    <!-- Key & Product ID (2 spacious columns so headers stay single-line and pixel-aligned) -->
-                    <Grid ColumnDefinitions="*,260" ColumnSpacing="12">
+                    <!-- Key & Product ID -->
+                    <Grid ColumnDefinitions="*,220" ColumnSpacing="10">
                         <TextBox x:Name="EncryptionKeyBox"
                                  Header="Special Encryption Key"
                                  Text="123456"
@@ -111,13 +106,12 @@
                     </Grid>
 
                     <!-- Encryption Mode -->
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="14,10">
+                    <Border Style="{StaticResource AppSettingsRowStyle}" Padding="12,10">
                         <StackPanel Spacing="4">
-                            <TextBlock x:Name="LblEncMode" Text="Choose encryption mode (How encrypted files can be opened)" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,2" />
+                            <TextBlock x:Name="LblEncMode"
+                                       Text="Choose encryption mode (How encrypted files can be opened)"
+                                       Style="{StaticResource AppSectionTitleStyle}"
+                                       Margin="0,0,0,2" />
                             <RadioButton x:Name="ModeNonPcRadio" GroupName="EncMode" Content="Non-PC-Binding, All computers, One password — Create one open password for all computers." Checked="OnModeChanged" />
                             <RadioButton x:Name="ModePcBindingRadio" GroupName="EncMode" Content="PC-Binding, One computer, One password — Each computer needs its own open password (BIOS/Hardware)." IsChecked="True" Checked="OnModeChanged" />
                             <RadioButton x:Name="ModeFileToExeRadio" GroupName="EncMode" Content="File to EXE only — Convert files to self-extracting EXE, no password needed." Checked="OnModeChanged" />
@@ -127,20 +121,18 @@
 
                     <!-- Hardware Binding (PC BIOS / Disk) -->
                     <Border x:Name="HardwareBindingCard"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="14,10">
+                            Style="{StaticResource AppSettingsRowStyle}"
+                            Padding="12,10">
                         <StackPanel Spacing="6">
-                            <TextBlock x:Name="LblBindingCard" Text="Encrypt file binding to user's computer (BIOS Protection)" FontWeight="SemiBold" FontSize="13" />
-                            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="20">
+                            <TextBlock x:Name="LblBindingCard"
+                                       Text="Encrypt file binding to user's computer (BIOS Protection)"
+                                       Style="{StaticResource AppSectionTitleStyle}" />
+                            <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="16">
                                 <CheckBox x:Name="BindBiosCheck" Content="System BIOS" IsChecked="True" Checked="OnBindingChanged" Unchecked="OnBindingChanged" />
                                 <CheckBox x:Name="BindDiskCheck" Grid.Column="1" Content="Disk" IsChecked="True" Checked="OnBindingChanged" Unchecked="OnBindingChanged" />
                                 <TextBlock x:Name="CurrentPcIdHint"
                                            Grid.Column="2"
-                                           FontFamily="Consolas"
-                                           FontSize="12"
+                                           Style="{StaticResource AppMonoStyle}"
                                            VerticalAlignment="Center"
                                            HorizontalAlignment="Right"
                                            TextTrimming="CharacterEllipsis"
@@ -152,13 +144,13 @@
                     <!-- Output EXE Path & Icon -->
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <TextBox x:Name="OutputExeBox" Header="Output Encrypted EXE Path" PlaceholderText="C:\path\protected_package.exe" />
-                        <Button x:Name="BrowseOutputExeBtn" Grid.Column="1" Content="Browse..." VerticalAlignment="Bottom" Padding="14,6" Click="OnBrowseOutputExeClick" />
+                        <Button x:Name="BrowseOutputExeBtn" Grid.Column="1" Content="Browse..." VerticalAlignment="Bottom" Click="OnBrowseOutputExeClick" />
                     </Grid>
 
                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                         <TextBox x:Name="IconPathBox" Header="Assign output file icon (optional .ico)" PlaceholderText="Default UniZip icon" />
-                        <Button x:Name="SelectIconBtn" Grid.Column="1" Content="Select" VerticalAlignment="Bottom" Padding="12,6" Click="OnSelectIconClick" />
-                        <Button x:Name="DefaultIconBtn" Grid.Column="2" Content="Load default icon" VerticalAlignment="Bottom" Padding="12,6" Click="OnLoadDefaultIconClick" />
+                        <Button x:Name="SelectIconBtn" Grid.Column="1" Content="Select" VerticalAlignment="Bottom" Click="OnSelectIconClick" />
+                        <Button x:Name="DefaultIconBtn" Grid.Column="2" Content="Load default icon" VerticalAlignment="Bottom" Click="OnLoadDefaultIconClick" />
                     </Grid>
 
                     <InfoBar x:Name="ConvertStatusBar" IsOpen="False" IsClosable="True" />
@@ -169,9 +161,10 @@
             <ScrollViewer x:Name="CreatePasswordPanel"
                           Visibility="Collapsed"
                           VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="14" Padding="0,4,16,8">
-                    <TextBlock x:Name="KeygenHeadingText" Text="Create Open Password for Users" FontSize="16" FontWeight="SemiBold" />
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="0,0,14,0">
+                <StackPanel Spacing="12">
+                    <TextBlock x:Name="KeygenHeadingText" Text="Create Open Password for Users" Style="{StaticResource AppSectionTitleStyle}" />
 
                     <TextBox x:Name="KeygenEncryptionKeyBox"
                              Header="Enter the Special Encryption Key you used to encrypt the files"
@@ -181,7 +174,7 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <TextBox x:Name="KeygenMachineIdBox"
                                  Header="Enter the File Key (ID Key Unlock) shown when opening the encrypted EXE"
-                                 FontFamily="Consolas"
+                                 FontFamily="{StaticResource AppMonoFontFamily}"
                                  PlaceholderText="e.g. UZ-A4F2-91C0-7E3B-4D88 (leave blank for Non-PC-Binding)" />
                         <Button x:Name="UseThisPcIdBtn" Grid.Column="1" Content="Use This PC's ID" VerticalAlignment="Bottom" Click="OnUseThisPcIdClick" />
                     </Grid>
@@ -191,26 +184,20 @@
                               Checked="OnLimitCheckChanged"
                               Unchecked="OnLimitCheckChanged" />
 
-                    <Grid x:Name="LimitOptionsGrid" ColumnDefinitions="*,*" ColumnSpacing="12" Visibility="Collapsed">
+                    <Grid x:Name="LimitOptionsGrid" ColumnDefinitions="*,*" ColumnSpacing="10" Visibility="Collapsed">
                         <NumberBox x:Name="MaxOpensBox" Header="Maximum Opening Count (0 = unlimited)" Minimum="0" Maximum="9999" Value="10" SpinButtonPlacementMode="Compact" />
                         <CalendarDatePicker x:Name="ExpiryDatePicker" Grid.Column="1" Header="Password Expiry Date" HorizontalAlignment="Stretch" />
                     </Grid>
 
                     <TextBlock x:Name="KeygenHintText"
                                Text="You can set an opening count or expiry date for your open password. When the expiry condition arrives, the encrypted file will not open. One computer, one password — you only need to encrypt files one time."
-                               TextWrapping="Wrap"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               FontSize="12.5" />
+                               Style="{StaticResource AppSubtitleStyle}" />
 
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="14,12">
+                    <Border Style="{StaticResource AppSettingsRowStyle}" Padding="12,10">
                         <StackPanel Spacing="6">
                             <TextBlock x:Name="LblOpenPwResult" Text="Open Password is:" FontWeight="SemiBold" />
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <TextBox x:Name="GeneratedPasswordBox" IsReadOnly="True" FontFamily="Consolas" FontSize="13" />
+                                <TextBox x:Name="GeneratedPasswordBox" IsReadOnly="True" FontFamily="{StaticResource AppMonoFontFamily}" />
                                 <Button x:Name="CopyGeneratedPwBtn" Grid.Column="1" Content="Copy" Click="OnCopyGeneratedPasswordClick" />
                             </Grid>
                         </StackPanel>
@@ -224,64 +211,55 @@
             <ScrollViewer x:Name="SecurityConfigPanel"
                           Visibility="Collapsed"
                           VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="12" Padding="0,4,16,8">
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="0,0,14,0">
+                <StackPanel Spacing="10">
                     <TextBox x:Name="DialogTitleBox" Header="Unlock Dialog Title" Text="UniZip Protected Package" />
                     <TextBox x:Name="DialogHintBox"
                              Header="Unlock Dialog Instruction Message"
                              Text="Send your File Key (ID Key Unlock) to the file owner to receive your Open Password."
                              AcceptsReturn="True"
                              TextWrapping="Wrap"
-                             Height="80" />
+                             Height="76" />
 
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="14,12">
+                    <Border Style="{StaticResource AppSettingsRowStyle}" Padding="12,10">
                         <StackPanel Spacing="6">
                             <TextBlock x:Name="LblHwDiag" Text="Local Hardware Binding Diagnostics" FontWeight="SemiBold" />
-                            <TextBlock x:Name="HardwareDetailsText" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock x:Name="HardwareDetailsText" Style="{StaticResource AppMonoStyle}" TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
 
-        <!-- Row 3: Pinned Fluent Footer Command Bar -->
-        <Border Grid.Row="3"
-                Background="{ThemeResource LayerFillColorDefaultBrush}"
+        <!-- Row 3: Standalone Window Footer (only visible in DialogHostWindow from File Explorer) -->
+        <Border x:Name="StandaloneFooterBorder"
+                Grid.Row="3"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="0,1,0,0"
-                Padding="22,14">
+                Padding="20,12"
+                Visibility="Collapsed">
             <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
                 <Button x:Name="LaunchCreatedExeButton"
                         Grid.Column="1"
                         Content="Test Encrypted EXE"
-                        CornerRadius="6"
-                        Padding="14,8"
                         Visibility="Collapsed"
                         Click="OnLaunchCreatedExeClick" />
                 <Button x:Name="ConvertAndEncryptBtn"
                         Grid.Column="2"
                         Content="Convert and Encrypt"
-                        CornerRadius="6"
-                        Padding="20,8"
-                        Style="{ThemeResource AccentButtonStyle}"
+                        Style="{StaticResource AccentButtonStyle}"
                         Click="OnConvertAndEncryptClick" />
                 <Button x:Name="CreateOpenPwBtn"
                         Grid.Column="2"
                         Content="Create Open Password"
-                        CornerRadius="6"
-                        Padding="20,8"
                         Visibility="Collapsed"
-                        Style="{ThemeResource AccentButtonStyle}"
+                        Style="{StaticResource AccentButtonStyle}"
                         Click="OnGenerateOpenPasswordClick" />
                 <Button x:Name="FooterCloseBtn"
                         Grid.Column="3"
                         Content="Close"
-                        CornerRadius="6"
-                        Padding="20,8"
                         Click="OnCloseClick" />
             </Grid>
         </Border>

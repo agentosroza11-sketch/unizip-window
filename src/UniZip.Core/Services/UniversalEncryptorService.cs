@@ -362,6 +362,7 @@ public static class UniversalEncryptorService
             return new ArchiveOperationResult { Success = false, Message = "No UniZip encrypted payload found in this executable." };
 
         byte[] cek;
+        bool shouldIncrementOpenCount = false;
         if (header.Mode == EncryptionMode.FileToExeNoPassword)
         {
             cek = Convert.FromBase64String(header.PlainCekBase64);
@@ -391,7 +392,7 @@ public static class UniversalEncryptorService
                 int currentOpens = GetOpenCount(header.PackageId);
                 if (currentOpens >= validation.MaxOpenCount)
                     return new ArchiveOperationResult { Success = false, Message = $"Maximum opening limit ({validation.MaxOpenCount}) reached." };
-                IncrementOpenCount(header.PackageId);
+                shouldIncrementOpenCount = true;
             }
 
             // Unwrap CEK
@@ -437,8 +438,14 @@ public static class UniversalEncryptorService
             return new ArchiveOperationResult { Success = false, Message = "Payload integrity check failed (corrupted or tampered file)." };
         }
 
+        if (shouldIncrementOpenCount)
+        {
+            IncrementOpenCount(header.PackageId);
+        }
+
         Directory.CreateDirectory(outputDirectory);
-        string fullOut = Path.GetFullPath(outputDirectory);
+        string fullOut = Path.TrimEndingDirectorySeparator(Path.GetFullPath(outputDirectory));
+        string fullOutWithSep = fullOut + Path.DirectorySeparatorChar;
         int extracted = 0;
 
         using var ms = new MemoryStream(plainZip);
@@ -446,7 +453,11 @@ public static class UniversalEncryptorService
         foreach (var entry in zip.Entries)
         {
             string dest = Path.GetFullPath(Path.Combine(fullOut, entry.FullName));
-            if (!dest.StartsWith(fullOut, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!dest.StartsWith(fullOutWithSep, StringComparison.OrdinalIgnoreCase) &&
+                !dest.Equals(fullOut, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
             if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
             {
                 Directory.CreateDirectory(dest);

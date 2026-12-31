@@ -21,6 +21,7 @@ public sealed partial class ArchiveProgressWindow : Window
     private readonly DispatcherQueueTimer _elapsedTimer;
     private bool _isRunning;
     private bool _isCompleted;
+    private bool _isClosed;
 
     public ArchiveProgressWindow(UniZipSettings settings, string archiveDisplayName, string? titleOverride = null)
     {
@@ -42,7 +43,7 @@ public sealed partial class ArchiveProgressWindow : Window
         if (File.Exists(iconPath))
             AppWindow.SetIcon(iconPath);
 
-        _uiSettings.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyTheme);
+        _uiSettings.ColorValuesChanged += OnSystemColorValuesChanged;
         ApplyTheme();
 
         var mono = ThemeService.BuildMonoFontFamily();
@@ -75,18 +76,27 @@ public sealed partial class ArchiveProgressWindow : Window
 
         Closed += (_, _) =>
         {
+            _isClosed = true;
+            _uiSettings.ColorValuesChanged -= OnSystemColorValuesChanged;
             _elapsedTimer.Stop();
             if (_isRunning && !_cts.IsCancellationRequested)
             {
                 _pauseController.Resume();
-                _cts.Cancel();
+                try { _cts.Cancel(); } catch (ObjectDisposedException) { }
             }
             _pauseController.Dispose();
         };
     }
 
+    private void OnSystemColorValuesChanged(UISettings sender, object args)
+    {
+        if (_isClosed) return;
+        DispatcherQueue.TryEnqueue(ApplyTheme);
+    }
+
     private void ApplyTheme()
     {
+        if (_isClosed) return;
         ThemeService.ApplyToWindow(this, RootGrid, _settings, _uiSettings);
         ModalWindowHelper.ApplyRoundedWindowCorners(WindowNative.GetWindowHandle(this));
     }

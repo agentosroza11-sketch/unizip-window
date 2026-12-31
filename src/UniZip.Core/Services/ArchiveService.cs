@@ -424,7 +424,7 @@ public sealed class ArchiveService
         if (!string.IsNullOrEmpty(sevenZip))
         {
             var args = new List<string> { "t", "-sccUTF-8" };
-            if (!string.IsNullOrEmpty(password)) args.Add($"-p{password}");
+            args.Add(string.IsNullOrEmpty(password) ? "-p-" : $"-p{password}");
             args.Add(archivePath);
 
             var (code, output) = await RunProcessAsync(sevenZip, args, ct);
@@ -686,7 +686,7 @@ public sealed class ArchiveService
     private static List<FileSystemItem> ListWithSevenZip(string sevenZipExe, string archivePath, string? password)
     {
         var args = new List<string> { "l", "-slt", "-ba", "-sccUTF-8" };
-        if (!string.IsNullOrEmpty(password)) args.Add($"-p{password}");
+        args.Add(string.IsNullOrEmpty(password) ? "-p-" : $"-p{password}");
         args.Add(archivePath);
 
         var (code, output) = RunProcessAsync(sevenZipExe, args, CancellationToken.None).GetAwaiter().GetResult();
@@ -1012,6 +1012,7 @@ public sealed class ArchiveService
             FileName = exePath,
             UseShellExecute = false,
             CreateNoWindow = true,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8,
@@ -1020,6 +1021,11 @@ public sealed class ArchiveService
         foreach (string arg in args) psi.ArgumentList.Add(arg);
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {exePath}");
+        try { proc.StandardInput.Close(); } catch { }
+        using var reg = ct.Register(() =>
+        {
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+        });
         Task<string> stdOut = proc.StandardOutput.ReadToEndAsync(ct);
         Task<string> stdErr = proc.StandardError.ReadToEndAsync(ct);
         await proc.WaitForExitAsync(ct);

@@ -45,6 +45,30 @@ public sealed class UniZipSettings
     public bool DefaultBackupAsBak { get; set; } = true;
     public string LastDirectory { get; set; } = string.Empty;
 
+    public string BuildFontFamilyString()
+    {
+        string primary = string.IsNullOrWhiteSpace(PrimaryFont) ? DefaultPrimaryFont : PrimaryFont.Trim();
+        string khmer = string.IsNullOrWhiteSpace(KhmerFallbackFont) ? DefaultKhmerFont : KhmerFallbackFont.Trim();
+        return string.Equals(primary, khmer, StringComparison.OrdinalIgnoreCase)
+            ? primary : $"{primary}, {khmer}";
+    }
+
+    public double GetComputedLineHeight(double? sizeOverride = null)
+    {
+        double size = sizeOverride ?? (FontSize >= 8 && FontSize <= 24 ? FontSize : DefaultFontSize);
+        double mult = KhmerLineHeight >= 1.0 && KhmerLineHeight <= 2.2 ? KhmerLineHeight : DefaultKhmerLineHeight;
+        return Math.Round(size * mult, 2);
+    }
+
+    public void NormalizeTypography()
+    {
+        if (string.IsNullOrWhiteSpace(PrimaryFont)) PrimaryFont = DefaultPrimaryFont;
+        if (string.IsNullOrWhiteSpace(KhmerFallbackFont)) KhmerFallbackFont = DefaultKhmerFont;
+        if (FontSize < 8 || FontSize > 24 || double.IsNaN(FontSize)) FontSize = DefaultFontSize;
+        if (KhmerLineHeight < 1.0 || KhmerLineHeight > 2.2 || double.IsNaN(KhmerLineHeight))
+            KhmerLineHeight = DefaultKhmerLineHeight;
+    }
+
     public static string SettingsFilePath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "UniZip", "settings.json");
 
@@ -88,14 +112,7 @@ public sealed class UniZipSettings
             migrated = true;
         }
 
-        if (string.IsNullOrWhiteSpace(loaded.PrimaryFont))
-            loaded.PrimaryFont = DefaultPrimaryFont;
-        if (string.IsNullOrWhiteSpace(loaded.KhmerFallbackFont))
-            loaded.KhmerFallbackFont = DefaultKhmerFont;
-        if (loaded.FontSize < 9 || loaded.FontSize > 24)
-            loaded.FontSize = DefaultFontSize;
-        if (loaded.KhmerLineHeight < 1.1 || loaded.KhmerLineHeight > 2.2)
-            loaded.KhmerLineHeight = DefaultKhmerLineHeight;
+        loaded.NormalizeTypography();
         return loaded;
     }
 

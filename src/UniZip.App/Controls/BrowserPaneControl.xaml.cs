@@ -74,7 +74,7 @@ public sealed partial class BrowserPaneControl : UserControl
         RequestedTheme = theme;
 
         var uiFont = ThemeService.BuildUiFontFamily(settings);
-        double fontSize = Math.Clamp(settings.FontSize, 9, 22);
+        double fontSize = Math.Clamp(settings.FontSize, 8, 24);
         double lineHeight = ThemeService.ComputeLineHeight(settings);
 
         FontFamily = uiFont;
@@ -86,7 +86,7 @@ public sealed partial class BrowserPaneControl : UserControl
         rowTextStyle.Setters.Add(new Setter(TextBlock.FontFamilyProperty, uiFont));
         rowTextStyle.Setters.Add(new Setter(TextBlock.FontSizeProperty, fontSize));
         rowTextStyle.Setters.Add(new Setter(TextBlock.LineHeightProperty, lineHeight));
-        rowTextStyle.Setters.Add(new Setter(TextBlock.LineStackingStrategyProperty, LineStackingStrategy.BlockLineHeight));
+        rowTextStyle.Setters.Add(new Setter(TextBlock.LineStackingStrategyProperty, LineStackingStrategy.MaxHeight));
         FileBrowserList.Resources[typeof(TextBlock)] = rowTextStyle;
 
         if (ItemContextMenu != null)

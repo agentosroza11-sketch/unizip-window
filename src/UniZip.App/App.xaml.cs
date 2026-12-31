@@ -13,17 +13,63 @@ public partial class App : Application
     private Window? _window;
 
     public static UniZipSettings Settings { get; private set; } = new();
+    public static MainWindow? MainWindowInstance { get; private set; }
 
     public App()
     {
         InitializeComponent();
         Settings = UniZipSettings.Load();
+        UnhandledException += OnUnhandledException;
+    }
+
+    private static void OnUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        try
+        {
+            string logDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "UniZip");
+            Directory.CreateDirectory(logDir);
+            string logPath = Path.Combine(logDir, "crash.log");
+            string entry = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {e.Message}{Environment.NewLine}{e.Exception}{Environment.NewLine}{new string('-', 60)}{Environment.NewLine}";
+            File.AppendAllText(logPath, entry);
+        }
+        catch { }
+    }
+
+    public static void ApplyTypographyResources(UniZipSettings settings)
+    {
+        if (Current == null) return;
+        settings.NormalizeTypography();
+        var uiFont = ThemeService.BuildUiFontFamily(settings);
+        var monoFont = ThemeService.BuildMonoFontFamily();
+        var res = Current.Resources;
+        double bodyLineHeight = settings.GetComputedLineHeight();
+
+        res["ContentControlThemeFontFamily"] = uiFont;
+        res["AppDefaultFontFamily"] = uiFont;
+        res["AppMonoFontFamily"] = monoFont;
+        res["ControlContentThemeFontSize"] = settings.FontSize;
+        res["AppBodyFontSize"] = settings.FontSize;
+        res["AppBodyLineHeight"] = bodyLineHeight;
+        res["AppCaptionFontSize"] = Math.Max(9.0, settings.FontSize - 1.0);
+        res["AppCaptionLineHeight"] = settings.GetComputedLineHeight(Math.Max(9.0, settings.FontSize - 1.0));
+        res["AppSectionTitleFontSize"] = settings.FontSize + 2.0;
+        res["AppSectionTitleLineHeight"] = settings.GetComputedLineHeight(settings.FontSize + 2.0);
+        res["AppPageTitleFontSize"] = settings.FontSize + 7.0;
+        res["AppPageTitleLineHeight"] = settings.GetComputedLineHeight(settings.FontSize + 7.0);
+
+        var defaultTextStyle = new Style(typeof(Microsoft.UI.Xaml.Controls.TextBlock));
+        defaultTextStyle.Setters.Add(new Setter(Microsoft.UI.Xaml.Controls.TextBlock.FontFamilyProperty, uiFont));
+        defaultTextStyle.Setters.Add(new Setter(Microsoft.UI.Xaml.Controls.TextBlock.FontSizeProperty, settings.FontSize));
+        defaultTextStyle.Setters.Add(new Setter(Microsoft.UI.Xaml.Controls.TextBlock.LineHeightProperty, bodyLineHeight));
+        defaultTextStyle.Setters.Add(new Setter(Microsoft.UI.Xaml.Controls.TextBlock.LineStackingStrategyProperty, LineStackingStrategy.MaxHeight));
+        res[typeof(Microsoft.UI.Xaml.Controls.TextBlock)] = defaultTextStyle;
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        Resources["ContentControlThemeFontFamily"] = ThemeService.BuildUiFontFamily(Settings);
-        Resources["ControlContentThemeFontSize"] = Math.Clamp(Settings.FontSize, 9, 22);
+        ApplyTypographyResources(Settings);
 
         StartupAction startup = ParseStartupArgs(Environment.GetCommandLineArgs());
 
@@ -85,7 +131,9 @@ public partial class App : Application
             return;
         }
 
-        _window = new MainWindow(startup.Paths, startup.Action);
+        var mainWindow = new MainWindow(startup.Paths, startup.Action);
+        MainWindowInstance = mainWindow;
+        _window = mainWindow;
         _window.Activate();
     }
 

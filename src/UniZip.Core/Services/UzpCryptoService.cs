@@ -275,7 +275,8 @@ public static class UzpCryptoService
             int count = 0;
             using var ms = new MemoryStream(zipBytes);
             using var zip = new ZipArchive(ms, ZipArchiveMode.Read);
-            string fullOutDir = Path.GetFullPath(outputDirectory);
+            string fullOutDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(outputDirectory));
+            string fullOutDirWithSep = fullOutDir + Path.DirectorySeparatorChar;
             long totalBytes = zip.Entries.Sum(e => e.Length);
             int totalFiles = zip.Entries.Count(e => !(e.FullName.EndsWith('/') || e.FullName.EndsWith('\\')));
             long done = 0;
@@ -287,8 +288,11 @@ public static class UzpCryptoService
                 pause?.WaitIfPaused(ct);
 
                 string destPath = Path.GetFullPath(Path.Combine(fullOutDir, entry.FullName));
-                if (!destPath.StartsWith(fullOutDir, StringComparison.OrdinalIgnoreCase))
+                if (!destPath.StartsWith(fullOutDirWithSep, StringComparison.OrdinalIgnoreCase) &&
+                    !destPath.Equals(fullOutDir, StringComparison.OrdinalIgnoreCase))
+                {
                     continue;
+                }
 
                 if (entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\'))
                 {

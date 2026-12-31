@@ -6,30 +6,24 @@
     KeyDown="OnViewKeyDown">
 
     <Grid x:Name="RootPanel"
-          RowDefinitions="Auto,Auto,*,Auto">
+          RowDefinitions="Auto,Auto,*,Auto"
+          RowSpacing="10">
 
-        <!-- Row 0: Header Bar with Icon, Title, Drag Area & Right-Side X Close Button -->
-        <Grid Grid.Row="0"
+        <!-- Row 0: Universal Modal Header -->
+        <Grid x:Name="HeaderGrid"
+              Grid.Row="0"
               ColumnDefinitions="*,Auto"
-              Padding="22,18,16,8">
+              HorizontalAlignment="Stretch">
             <Grid x:Name="DragRegion" Grid.Column="0" Background="Transparent" Padding="0,2,8,2">
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Width="32"
-                            Height="32">
-                        <FontIcon Glyph="&#xE7B8;"
-                                  FontSize="16"
-                                  Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                  HorizontalAlignment="Center"
-                                  VerticalAlignment="Center" />
-                    </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <FontIcon Glyph="&#xE7B8;"
+                              FontSize="15"
+                              VerticalAlignment="Center"
+                              AutomationProperties.AccessibilityView="Raw" />
                     <TextBlock x:Name="TitleText"
                                Text="Add to Archive"
-                               FontSize="17"
-                               FontWeight="SemiBold"
+                               Style="{StaticResource AppSectionTitleStyle}"
+                               FontSize="15"
                                VerticalAlignment="Center"
                                TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -38,21 +32,23 @@
                     Grid.Column="1"
                     Background="Transparent"
                     BorderThickness="0"
-                    CornerRadius="8"
-                    Padding="9,7"
+                    CornerRadius="6"
+                    Padding="8,6"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
                     Click="OnCloseClick"
+                    AutomationProperties.AutomationId="ModalCloseButton"
                     AutomationProperties.Name="Close">
-                <FontIcon Glyph="&#xE711;" FontSize="12" />
+                <FontIcon Glyph="&#xE8BB;" FontSize="12" />
             </Button>
         </Grid>
 
-        <!-- Row 1: Tabs (General / Files) -->
+        <!-- Row 1: Native WinUI 3 SelectorBar -->
         <SelectorBar x:Name="ArchiveTabs"
                      Grid.Row="1"
-                     Margin="18,0,18,4"
-                     SelectionChanged="OnTabSelectionChanged">
+                     SelectionChanged="OnTabSelectionChanged"
+                     AutomationProperties.AutomationId="CompressSelectorBar"
+                     AutomationProperties.Name="Archive sections">
             <SelectorBarItem x:Name="GeneralTabItem" Text="General" IsSelected="True">
                 <SelectorBarItem.Icon>
                     <FontIcon Glyph="&#xE713;" />
@@ -65,13 +61,14 @@
             </SelectorBarItem>
         </SelectorBar>
 
-        <!-- Row 2: Scrollable Content Area (with 16px right scrollbar gutter so controls never overlap scrollbar) -->
-        <Grid Grid.Row="2" Padding="22,4,10,8">
+        <!-- Row 2: Scrollable Content Area -->
+        <Grid x:Name="BodyHostGrid" Grid.Row="2">
             <!-- Tab 1: General -->
             <ScrollViewer x:Name="GeneralPanel"
                           VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Spacing="10" Padding="0,2,16,6">
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="0,0,14,0">
+                <StackPanel Spacing="10">
                     <!-- Archive Name + Browse -->
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <TextBox x:Name="OutputPathBox" Header="Archive name" />
@@ -79,28 +76,23 @@
                                 Grid.Column="1"
                                 Content="Browse..."
                                 VerticalAlignment="Bottom"
-                                Padding="14,6"
                                 Click="OnBrowseOutputClick" />
                     </Grid>
 
-                    <!-- Quick Add Files Summary Bar -->
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="12,8">
+                    <!-- Quick Add Files Summary Row -->
+                    <Border Style="{StaticResource AppSettingsRowStyle}" Padding="12,8">
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                             <TextBlock x:Name="SummaryText"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Style="{StaticResource AppCaptionStyle}"
                                        VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
-                            <Button x:Name="QuickAddFilesBtn" Grid.Column="1" Content="Add Files..." Padding="10,5" Click="OnAddFilesClick" />
-                            <Button x:Name="QuickAddFolderBtn" Grid.Column="2" Content="Add Folder..." Padding="10,5" Click="OnAddFolderClick" />
+                            <Button x:Name="QuickAddFilesBtn" Grid.Column="1" Content="Add Files..." Click="OnAddFilesClick" />
+                            <Button x:Name="QuickAddFolderBtn" Grid.Column="2" Content="Add Folder..." Click="OnAddFolderClick" />
                         </Grid>
                     </Border>
 
                     <!-- Format & Level + Archiving Options (2 balanced columns) -->
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                         <StackPanel Spacing="8">
                             <ComboBox x:Name="FormatCombo" Header="Archive format" HorizontalAlignment="Stretch" SelectionChanged="OnFormatChanged">
                                 <ComboBoxItem Content="7z (.7z)" Tag="SevenZip" />
@@ -128,7 +120,7 @@
                                     <ComboBoxItem Content="128 MB" Tag="128" />
                                 </ComboBox>
 
-                                <Grid Grid.Column="1" ColumnDefinitions="*,78" ColumnSpacing="4">
+                                <Grid Grid.Column="1" ColumnDefinitions="*,72" ColumnSpacing="4">
                                     <TextBox x:Name="SplitSizeBox" Header="Split size" PlaceholderText="100" VerticalAlignment="Bottom" />
                                     <ComboBox x:Name="SplitUnitCombo" Grid.Column="1" VerticalAlignment="Bottom" SelectedIndex="0" HorizontalAlignment="Stretch">
                                         <ComboBoxItem Content="MB" Tag="m" />
@@ -141,13 +133,13 @@
 
                         <!-- Archiving Options Card -->
                         <Border Grid.Column="1"
-                                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                BorderThickness="1"
-                                CornerRadius="10"
-                                Padding="14,10">
+                                Style="{StaticResource AppSettingsRowStyle}"
+                                Padding="12,10">
                             <StackPanel Spacing="4">
-                                <TextBlock x:Name="LblArchivingOptions" Text="Archiving options" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,4" />
+                                <TextBlock x:Name="LblArchivingOptions"
+                                           Text="Archiving options"
+                                           Style="{StaticResource AppSectionTitleStyle}"
+                                           Margin="0,0,0,2" />
                                 <CheckBox x:Name="DeleteAfterCheck" Content="Delete files after archiving" />
                                 <CheckBox x:Name="CreateSfxCheck" Content="Create SFX archive" Checked="OnSfxCheckChanged" Unchecked="OnSfxCheckChanged" />
                                 <CheckBox x:Name="CreateSolidCheck" Content="Create solid archive" IsChecked="True" />
@@ -158,19 +150,14 @@
                     </Grid>
 
                     <!-- Password Card + Send to Encrypt-EXE -->
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="10"
-                            Padding="12,10">
-                        <StackPanel Spacing="10">
+                    <Border Style="{StaticResource AppSettingsRowStyle}" Padding="12,10">
+                        <StackPanel Spacing="8">
                             <PasswordBox x:Name="PasswordBox" Header="Set password (required for .uzp, optional for 7z/ZIP/SFX)" PlaceholderText="Enter password..." />
                             <Button x:Name="SendToEncryptExeBtn"
                                     HorizontalAlignment="Stretch"
-                                    CornerRadius="6"
                                     Click="OnSendToEncryptExeClick">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE72E;" FontSize="14" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                                    <FontIcon Glyph="&#xE72E;" FontSize="13" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" AutomationProperties.AccessibilityView="Raw" />
                                     <TextBlock x:Name="SendToEncryptExeText" Text="Send to Encrypt-EXE (PC-Binding)..." />
                                 </StackPanel>
                             </Button>
@@ -180,52 +167,46 @@
             </ScrollViewer>
 
             <!-- Tab 2: Files List -->
-            <Grid x:Name="FilesPanel" Visibility="Collapsed" RowDefinitions="*,Auto" RowSpacing="10" Padding="0,2,12,4">
-                <ListView x:Name="InputFilesListView"
-                          Grid.Row="0"
-                          SelectionMode="Extended"
-                          Background="{ThemeResource LayerFillColorDefaultBrush}"
-                          BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                          BorderThickness="1"
-                          CornerRadius="10" />
+            <Grid x:Name="FilesPanel" Visibility="Collapsed" RowDefinitions="*,Auto" RowSpacing="10">
+                <Border Grid.Row="0" Style="{StaticResource AppSettingsRowStyle}" Padding="4">
+                    <ListView x:Name="InputFilesListView" SelectionMode="Extended" MinHeight="220" />
+                </Border>
 
                 <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
-                    <Button x:Name="AddFilesBtn" Content="Add Files..." Style="{ThemeResource AccentButtonStyle}" Click="OnAddFilesClick" />
+                    <Button x:Name="AddFilesBtn" Content="Add Files..." Style="{StaticResource AccentButtonStyle}" Click="OnAddFilesClick" />
                     <Button x:Name="AddFolderBtn" Content="Add Folder..." Click="OnAddFolderClick" />
                     <Button x:Name="RemoveSelectedBtn" Content="Remove selected" Click="OnRemoveSelectedClick" />
                     <Button x:Name="ClearAllBtn" Content="Clear" Click="OnClearAllClick" />
                 </StackPanel>
             </Grid>
 
-            <!-- Validation bar overlays bottom of content area -->
+            <!-- Validation InfoBar -->
             <InfoBar x:Name="ValidationBar"
                      IsOpen="False"
                      Severity="Warning"
                      IsClosable="True"
                      VerticalAlignment="Bottom"
-                     Margin="0,0,12,4" />
+                     Margin="0,0,6,2" />
         </Grid>
 
-        <!-- Row 3: Pinned Fluent Footer Command Bar -->
-        <Border Grid.Row="3"
-                Background="{ThemeResource LayerFillColorDefaultBrush}"
+        <!-- Row 3: Standalone Window Footer (only visible when hosted in DialogHostWindow from File Explorer) -->
+        <Border x:Name="StandaloneFooterBorder"
+                Grid.Row="3"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="0,1,0,0"
-                Padding="22,14">
+                Padding="20,12"
+                Visibility="Collapsed">
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                 <Button x:Name="PrimaryButton"
                         Content="Compress"
                         HorizontalAlignment="Stretch"
-                        CornerRadius="6"
-                        Padding="0,8"
-                        Style="{ThemeResource AccentButtonStyle}"
+                        Style="{StaticResource AccentButtonStyle}"
                         Click="OnPrimaryClick" />
                 <Button x:Name="CancelButton"
                         Grid.Column="1"
                         Content="Cancel"
                         HorizontalAlignment="Stretch"
-                        CornerRadius="6"
-                        Padding="0,8"
                         Click="OnCloseClick" />
             </Grid>
         </Border>

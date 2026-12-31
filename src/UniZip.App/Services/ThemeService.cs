@@ -109,9 +109,8 @@ public static class ThemeService
 
     public static double ComputeLineHeight(UniZipSettings settings)
     {
-        double size = Math.Clamp(settings.FontSize, 9, 22);
-        double multiplier = Math.Clamp(settings.KhmerLineHeight, 1.15, 2.0);
-        return Math.Round(size * multiplier, 2);
+        settings.NormalizeTypography();
+        return settings.GetComputedLineHeight();
     }
 
     public static FontFamily BuildMonoFontFamily() =>
@@ -119,13 +118,18 @@ public static class ThemeService
 
     public static void ApplyToWindow(Window window, FrameworkElement root, UniZipSettings settings, UISettings? uiSettings = null)
     {
+        settings.NormalizeTypography();
+        App.ApplyTypographyResources(settings);
+
         ElementTheme theme = ToElementTheme(settings.ThemeMode);
         bool isDark = IsEffectiveDark(settings.ThemeMode, uiSettings);
 
         root.RequestedTheme = theme;
         var uiFont = BuildUiFontFamily(settings);
-        double fontSize = Math.Clamp(settings.FontSize, 9, 22);
+        double fontSize = Math.Clamp(settings.FontSize, 8, 24);
         root.Resources["ContentControlThemeFontFamily"] = uiFont;
+        root.Resources["AppDefaultFontFamily"] = uiFont;
+        root.Resources["AppMonoFontFamily"] = BuildMonoFontFamily();
         root.Resources["ControlContentThemeFontSize"] = fontSize;
 
         nint hwnd = WindowNative.GetWindowHandle(window);
@@ -156,11 +160,20 @@ public static class ThemeService
 
     public static void ApplyToDialog(ContentDialog dialog, FrameworkElement ownerRoot, UniZipSettings settings)
     {
-        dialog.RequestedTheme = ownerRoot.RequestedTheme;
+        settings.NormalizeTypography();
+        ElementTheme theme = ownerRoot.RequestedTheme;
+        var uiFont = BuildUiFontFamily(settings);
+        double fontSize = Math.Clamp(settings.FontSize, 8, 24);
+
+        dialog.RequestedTheme = theme;
         dialog.XamlRoot = ownerRoot.XamlRoot;
-        dialog.FontFamily = BuildUiFontFamily(settings);
-        dialog.FontSize = Math.Clamp(settings.FontSize, 9, 22);
-        dialog.CornerRadius = new CornerRadius(16);
+        dialog.FontFamily = uiFont;
+        dialog.FontSize = fontSize;
+
+        if (dialog.Content is FrameworkElement contentEl)
+        {
+            contentEl.RequestedTheme = theme;
+        }
     }
 
     public static void ApplyToFlyout(MenuFlyout flyout, ElementTheme theme)

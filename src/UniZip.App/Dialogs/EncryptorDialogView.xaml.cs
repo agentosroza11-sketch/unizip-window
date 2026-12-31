@@ -22,15 +22,39 @@ public sealed partial class EncryptorDialogView : UserControl
     private CancellationTokenSource? _convertToastCts;
     private CancellationTokenSource? _keygenToastCts;
 
+    private bool _isConverting;
+
     public event EventHandler? CloseRequested;
+    public event EventHandler? ActionBarStateChanged;
     public FrameworkElement TitleBarDragRegion => DragRegion;
+
+    public string PrimaryActionText
+    {
+        get
+        {
+            if (ModeTabs?.SelectedItem == ConvertTabItem)
+                return LocalizationService.Get("BtnConvertEncrypt", _settings.Language);
+            if (ModeTabs?.SelectedItem == CreatePasswordTabItem)
+                return LocalizationService.Get("BtnCreateOpenPw", _settings.Language);
+            return string.Empty;
+        }
+    }
+
+    public bool IsPrimaryActionEnabled => !_isConverting;
+
+    public string SecondaryActionText =>
+        (ModeTabs?.SelectedItem == ConvertTabItem && !string.IsNullOrWhiteSpace(_lastCreatedExePath))
+            ? LocalizationService.Get("BtnTestExe", _settings.Language)
+            : string.Empty;
 
     public EncryptorDialogView(
         nint ownerHwnd,
         UniZipSettings settings,
         IEnumerable<string>? preselectedFiles = null,
         bool openPasswordTabFirst = false,
-        bool isStandaloneWindow = false)
+        bool isStandaloneWindow = false,
+        double hostWidth = 0,
+        double hostHeight = 0)
     {
         InitializeComponent();
         _ownerHwnd = ownerHwnd;
@@ -38,10 +62,18 @@ public sealed partial class EncryptorDialogView : UserControl
 
         FontFamily = ThemeService.BuildUiFontFamily(settings);
 
-        if (!isStandaloneWindow)
+        if (isStandaloneWindow)
         {
-            RootPanel.Width = 840;
-            RootPanel.MaxHeight = 680;
+            HeaderGrid.Margin = new Thickness(20, 14, 14, 0);
+            ModeTabs.Margin = new Thickness(16, 0, 16, 0);
+            BodyHostGrid.Margin = new Thickness(20, 0, 14, 4);
+            StandaloneFooterBorder.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            RootPanel.MinWidth = hostWidth > 0 ? Math.Clamp(hostWidth - 110, 480, 650) : 620;
+            RootPanel.MaxHeight = hostHeight > 0 ? Math.Clamp(hostHeight - 150, 360, 560) : 540;
+            StandaloneFooterBorder.Visibility = Visibility.Collapsed;
         }
 
         AppLanguage lang = settings.Language;
@@ -188,7 +220,18 @@ public sealed partial class EncryptorDialogView : UserControl
             ? Visibility.Visible
             : Visibility.Collapsed;
         CreateOpenPwBtn.Visibility = isKeygen ? Visibility.Visible : Visibility.Collapsed;
+        ActionBarStateChanged?.Invoke(this, EventArgs.Empty);
     }
+
+    public async Task InvokePrimaryActionAsync()
+    {
+        if (ModeTabs.SelectedItem == ConvertTabItem)
+            await RunConvertAndEncryptAsync();
+        else if (ModeTabs.SelectedItem == CreatePasswordTabItem)
+            GenerateOpenPassword();
+    }
+
+    public void InvokeSecondaryAction() => LaunchCreatedExe();
 
     private void OnTabSelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
@@ -280,7 +323,11 @@ public sealed partial class EncryptorDialogView : UserControl
     private void OnLoadDefaultIconClick(object sender, RoutedEventArgs e) => IconPathBox.Text = string.Empty;
 
     private async void OnConvertAndEncryptClick(object sender, RoutedEventArgs e)
+        => await RunConvertAndEncryptAsync();
+
+    public async Task RunConvertAndEncryptAsync()
     {
+        if (_isConverting) return;
         if (_files.Count == 0)
         {
             ShowConvertStatus(InfoBarSeverity.Warning, LocalizationService.Get("ValEncryptSelectFile", _settings.Language));
@@ -308,7 +355,9 @@ public sealed partial class EncryptorDialogView : UserControl
             DialogHint = DialogHintBox.Text.Trim()
         };
 
+        _isConverting = true;
         ConvertAndEncryptBtn.IsEnabled = false;
+        ActionBarStateChanged?.Invoke(this, EventArgs.Empty);
         try
         {
             var progWin = new ArchiveProgressWindow(_settings, Path.GetFileName(outputPath));
@@ -326,11 +375,15 @@ public sealed partial class EncryptorDialogView : UserControl
         }
         finally
         {
+            _isConverting = false;
             ConvertAndEncryptBtn.IsEnabled = true;
+            ActionBarStateChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    private void OnLaunchCreatedExeClick(object sender, RoutedEventArgs e)
+    private void OnLaunchCreatedExeClick(object sender, RoutedEventArgs e) => LaunchCreatedExe();
+
+    public void LaunchCreatedExe()
     {
         if (!string.IsNullOrWhiteSpace(_lastCreatedExePath) && File.Exists(_lastCreatedExePath))
         {
@@ -352,7 +405,9 @@ public sealed partial class EncryptorDialogView : UserControl
             LimitOptionsGrid.Visibility = EnableLimitCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void OnGenerateOpenPasswordClick(object sender, RoutedEventArgs e)
+    private void OnGenerateOpenPasswordClick(object sender, RoutedEventArgs e) => GenerateOpenPassword();
+
+    public void GenerateOpenPassword()
     {
         try
         {

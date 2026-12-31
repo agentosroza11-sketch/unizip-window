@@ -18,7 +18,7 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     [xml]$proj = Get-Content "src\UniZip.App\UniZip.App.csproj"
     $Version = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1)
     $Version = "$Version".Trim()
-    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "1.4.0" }
+    if ([string]::IsNullOrWhiteSpace($Version)) { $Version = "1.5.0" }
 }
 
 $rids = switch ($Arch) {
@@ -209,9 +209,12 @@ foreach ($rid in $rids) {
         $stage = Join-Path $env:TEMP "UniZip_Sparse_$rid"
         Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force -Path (Join-Path $stage "Assets") | Out-Null
+        $verParts = @($Version.Split('.') | Where-Object { $_ -match '^\d+$' })
+        while ($verParts.Count -lt 4) { $verParts += "0" }
+        $appxVersion = ($verParts[0..3] -join ".")
         $manifestText = (Get-Content "src\UniZip.ShellExtension\AppxManifest.xml" -Raw) `
             -creplace 'ProcessorArchitecture="[^"]+"', "ProcessorArchitecture=`"$appxArch`"" `
-            -creplace '(?<![A-Za-z])Version="[^"]+"', "Version=`"$Version.0`""
+            -creplace '(?<![A-Za-z])Version="[^"]+"', "Version=`"$appxVersion`""
         [IO.File]::WriteAllText((Join-Path $stage "AppxManifest.xml"), $manifestText, (New-Object System.Text.UTF8Encoding($false)))
         Copy-Item "src\UniZip.App\Assets\UniZip.png" (Join-Path $stage "Assets\UniZip.png") -Force
 

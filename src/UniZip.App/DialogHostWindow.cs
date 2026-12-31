@@ -55,7 +55,8 @@ public sealed partial class DialogHostWindow : Window
         if (File.Exists(iconPath))
             AppWindow.SetIcon(iconPath);
 
-        _uiSettings.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyTheme);
+        _uiSettings.ColorValuesChanged += OnSystemColorValuesChanged;
+        Closed += (_, _) => _uiSettings.ColorValuesChanged -= OnSystemColorValuesChanged;
         ApplyTheme();
 
         RootGrid.Loaded += (_, _) =>
@@ -69,6 +70,9 @@ public sealed partial class DialogHostWindow : Window
         else
             ShowCompressView();
     }
+
+    private void OnSystemColorValuesChanged(UISettings sender, object args)
+        => DispatcherQueue.TryEnqueue(ApplyTheme);
 
     private void ApplyTheme()
     {

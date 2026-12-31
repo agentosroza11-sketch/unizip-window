@@ -1,12 +1,12 @@
 using Microsoft.UI.Xaml.Controls;
+using UniZip.App.Services;
 using UniZip.Core.Models;
 
 namespace UniZip.App.Dialogs;
 
 /// <summary>
-/// ContentDialog wrapper used when the Add to Archive dialog is opened from inside MainWindow.
-/// The actual dialog UI lives in <see cref="CompressDialogView"/> so it can also be hosted
-/// directly in a frame-free WinUI 3 window from the File Explorer context menu.
+/// Native WinUI 3 ContentDialog wrapper used when Add to Archive is opened from inside MainWindow.
+/// Shares <see cref="CompressDialogView"/> with <see cref="DialogHostWindow"/> (File Explorer context menu).
 /// </summary>
 public sealed partial class CompressDialog : ContentDialog
 {
@@ -20,12 +20,32 @@ public sealed partial class CompressDialog : ContentDialog
         nint ownerHwnd,
         IEnumerable<string> inputPaths,
         UniZipSettings settings,
-        ArchiveFormat? overrideFormat = null)
+        ArchiveFormat? overrideFormat = null,
+        double hostWidth = 0,
+        double hostHeight = 0)
     {
         InitializeComponent();
-        _body = new CompressDialogView(ownerHwnd, inputPaths, settings, overrideFormat);
+        PrimaryButtonText = LocalizationService.Get("CompressBtn", settings.Language);
+        CloseButtonText = LocalizationService.Get("Cancel", settings.Language);
+
+        _body = new CompressDialogView(
+            ownerHwnd,
+            inputPaths,
+            settings,
+            overrideFormat,
+            isStandaloneWindow: false,
+            hostWidth: hostWidth,
+            hostHeight: hostHeight);
         Content = _body;
         _body.CloseRequested += (_, _) => Hide();
         _body.Completed += (_, _) => Hide();
+    }
+
+    private void OnDialogPrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
+    {
+        if (!_body.TrySubmit())
+        {
+            args.Cancel = true;
+        }
     }
 }

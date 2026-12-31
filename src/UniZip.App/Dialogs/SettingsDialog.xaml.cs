@@ -2,13 +2,11 @@ using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using UniZip.App.Services;
 using UniZip.Core.Models;
 using UniZip.Core.Services;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
-using Windows.System;
 using WinRT.Interop;
 
 namespace UniZip.App.Dialogs;
@@ -30,23 +28,18 @@ public sealed partial class SettingsDialog : ContentDialog
 
         if (hostWidth > 0)
         {
-            double targetW = Math.Clamp(hostWidth - 64, 520, 860);
-            DialogRootGrid.Width = targetW;
-            SettingsNav.PaneDisplayMode = targetW < 700
-                ? NavigationViewPaneDisplayMode.Top
-                : NavigationViewPaneDisplayMode.Left;
+            DialogRootGrid.MinWidth = Math.Clamp(hostWidth - 96, 380, 560);
         }
         if (hostHeight > 0)
         {
-            DialogRootGrid.Height = Math.Clamp(hostHeight - 64, 440, 610);
+            DialogRootGrid.MaxHeight = Math.Clamp(hostHeight - 130, 380, 580);
         }
 
         var ver = Assembly.GetExecutingAssembly().GetName().Version;
         string verText = ver != null
             ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}"
-            : "1.4.0";
+            : "1.5.0";
         AboutVersionText.Text = $"UniZip v{verText}";
-        HeaderVersionText.Text = $"v{verText}";
 
         MachineIdPreviewBox.FontFamily = ThemeService.BuildMonoFontFamily();
 
@@ -56,25 +49,26 @@ public sealed partial class SettingsDialog : ContentDialog
         DefaultDiskCheck.Unchecked += (_, _) => UpdateMachineIdPreview();
 
         LoadValues(_settings);
-        SettingsNav.SelectedItem = NavAppearanceItem;
 
         _initializing = false;
-        ApplyLocalization();
-        UpdateFontPreviewAndVerification();
+        ApplyLocalizedText();
+        UpdateTypographyPreview();
         UpdateSevenZipStatus();
         UpdateMachineIdPreview();
     }
 
     private void LoadValues(UniZipSettings source)
     {
+        source.NormalizeTypography();
+
         LanguageCombo.SelectedIndex = source.Language == AppLanguage.Khmer ? 0 : 1;
         AppThemeCombo.SelectedIndex = (int)source.ThemeMode;
-
         ShowHintsBarSwitch.IsOn = source.ShowShortcutHintsBar;
-        PrimaryFontBox.Text = string.IsNullOrWhiteSpace(source.PrimaryFont) ? UniZipSettings.DefaultPrimaryFont : source.PrimaryFont;
-        KhmerFontBox.Text = string.IsNullOrWhiteSpace(source.KhmerFallbackFont) ? UniZipSettings.DefaultKhmerFont : source.KhmerFallbackFont;
-        FontSizeBox.Value = source.FontSize < 9 ? UniZipSettings.DefaultFontSize : source.FontSize;
-        KhmerLineHeightBox.Value = source.KhmerLineHeight < 1.15 ? UniZipSettings.DefaultKhmerLineHeight : source.KhmerLineHeight;
+
+        SetEditableComboValue(PrimaryFontCombo, source.PrimaryFont);
+        SetEditableComboValue(KhmerFontCombo, source.KhmerFallbackFont);
+        FontSizeBox.Value = source.FontSize;
+        KhmerLineHeightBox.Value = source.KhmerLineHeight;
 
         DefaultFormatCombo.SelectedIndex = (int)source.DefaultArchiveFormat;
         DefaultLevelCombo.SelectedIndex = source.DefaultCompressionLevel switch
@@ -92,58 +86,73 @@ public sealed partial class SettingsDialog : ContentDialog
         DefaultBakCheck.IsChecked = source.DefaultBackupAsBak;
     }
 
-    private void ApplyLocalization()
+    private static void SetEditableComboValue(ComboBox combo, string value)
+    {
+        string target = value.Trim();
+        int matchIdx = -1;
+        for (int i = 0; i < combo.Items.Count; i++)
+        {
+            if (combo.Items[i] is ComboBoxItem item &&
+                string.Equals(item.Content?.ToString(), target, StringComparison.OrdinalIgnoreCase))
+            {
+                matchIdx = i;
+                break;
+            }
+        }
+        combo.SelectedIndex = matchIdx;
+        combo.Text = target;
+    }
+
+    private static string GetEditableComboValue(ComboBox combo, string fallback)
+    {
+        string? text = combo.Text?.Trim();
+        if (!string.IsNullOrWhiteSpace(text))
+            return text;
+        if (combo.SelectedItem is ComboBoxItem item && !string.IsNullOrWhiteSpace(item.Content?.ToString()))
+            return item.Content.ToString()!.Trim();
+        return fallback;
+    }
+
+    private void ApplyLocalizedText()
     {
         AppLanguage lang = LanguageCombo.SelectedIndex == 0 ? AppLanguage.Khmer : AppLanguage.English;
 
-        TitleText.Text = LocalizationService.Get("SettingsTitle", lang);
-        AutomationProperties.SetName(ModalCloseButton, LocalizationService.Get("CloseModal", lang));
-        AutomationProperties.SetName(HeaderLangButton, LocalizationService.Get("SwitchLanguageA11y", lang));
-        HeaderLangText.Text = LocalizationService.Get("LangButtonSidebar", lang);
+        DialogTitleText.Text = LocalizationService.Get("SettingsTitle", lang);
+        PrimaryButtonText = LocalizationService.Get("Apply", lang);
+        CloseButtonText = LocalizationService.Get("Cancel", lang);
+        AutomationProperties.SetName(SettingsModalCloseButton, LocalizationService.Get("CloseModal", lang));
 
-        ApplyButton.Content = LocalizationService.Get("Apply", lang);
-        CancelButton.Content = LocalizationService.Get("Cancel", lang);
-        ResetDefaultsText.Text = LocalizationService.Get("BtnResetDefaults", lang);
-        AutomationProperties.SetName(ResetDefaultsButton, LocalizationService.Get("BtnResetDefaults", lang));
-
-        NavAppearanceItem.Content = LocalizationService.Get("NavAppearance", lang);
-        NavFontsItem.Content = LocalizationService.Get("NavFonts", lang);
-        NavArchiveItem.Content = LocalizationService.Get("NavArchive", lang);
-        NavSecurityItem.Content = LocalizationService.Get("NavSecurity", lang);
-        NavAboutItem.Content = LocalizationService.Get("NavAbout", lang);
-
-        HeadingAppearance.Text = LocalizationService.Get("NavAppearance", lang);
-        HeadingFonts.Text = LocalizationService.Get("NavFonts", lang);
-        HeadingArchive.Text = LocalizationService.Get("NavArchive", lang);
-        HeadingSecurity.Text = LocalizationService.Get("NavSecurity", lang);
-        HeadingAbout.Text = LocalizationService.Get("NavAbout", lang);
+        TabAppearance.Text = LocalizationService.Get("NavAppearance", lang);
+        TabArchive.Text = LocalizationService.Get("NavArchive", lang);
+        TabSecurity.Text = LocalizationService.Get("NavSecurity", lang);
+        TabAbout.Text = LocalizationService.Get("NavAbout", lang);
 
         LblLanguage.Text = LocalizationService.Get("LblLanguage", lang);
         DescLanguage.Text = LocalizationService.Get("DescLanguage", lang);
         AutomationProperties.SetName(LanguageCombo, LblLanguage.Text);
+
         LblAppTheme.Text = LocalizationService.Get("LblAppTheme", lang);
         DescAppTheme.Text = LocalizationService.Get("DescAppTheme", lang);
         AutomationProperties.SetName(AppThemeCombo, LblAppTheme.Text);
         ThemeSystemItem.Content = LocalizationService.Get("ThemeSystem", lang);
         ThemeDarkItem.Content = LocalizationService.Get("ThemeDark", lang);
         ThemeLightItem.Content = LocalizationService.Get("ThemeLight", lang);
+
         LblHintsSwitch.Text = LocalizationService.Get("LblHintsSwitch", lang);
         DescHintsSwitch.Text = LocalizationService.Get("DescHintsSwitch", lang);
-        ShowHintsBarSwitch.OnContent = LocalizationService.Get("SwitchOn", lang);
-        ShowHintsBarSwitch.OffContent = LocalizationService.Get("SwitchOff", lang);
-        AutomationProperties.SetName(ShowHintsBarSwitch, LocalizationService.Get("LblHintsSwitch", lang));
+        AutomationProperties.SetName(ShowHintsBarSwitch, LblHintsSwitch.Text);
 
-        LblPrimaryFont.Text = LocalizationService.Get("LblPrimaryFont", lang);
-        DescPrimaryFont.Text = LocalizationService.Get("DescPrimaryFont", lang);
-        AutomationProperties.SetName(PrimaryFontBox, LblPrimaryFont.Text);
-        LblKhmerFont.Text = LocalizationService.Get("LblKhmerFont", lang);
-        DescKhmerFont.Text = LocalizationService.Get("DescKhmerFont", lang);
-        AutomationProperties.SetName(KhmerFontBox, LblKhmerFont.Text);
-        LblFontMetrics.Text = LocalizationService.Get("LblFontMetrics", lang);
-        DescFontMetrics.Text = LocalizationService.Get("DescFontMetrics", lang);
-        FontSizeBox.Header = LocalizationService.Get("LblFontSize", lang);
-        KhmerLineHeightBox.Header = LocalizationService.Get("LblKhmerLineHeight", lang);
-        LblKhmerPreview.Text = LocalizationService.Get("LblKhmerPreview", lang);
+        TypographySectionHeading.Text = LocalizationService.Get("TypographySectionTitle", lang);
+        LblPrimaryFont.Text = LocalizationService.Get("LblPrimaryFontShort", lang);
+        LblKhmerFont.Text = LocalizationService.Get("LblKhmerFontShort", lang);
+        LblFontSize.Text = LocalizationService.Get("LblFontSize", lang);
+        LblLineHeight.Text = LocalizationService.Get("LblLineHeight", lang);
+        AutomationProperties.SetName(PrimaryFontCombo, LblPrimaryFont.Text);
+        AutomationProperties.SetName(KhmerFontCombo, LblKhmerFont.Text);
+        AutomationProperties.SetName(FontSizeBox, LblFontSize.Text);
+        AutomationProperties.SetName(KhmerLineHeightBox, LblLineHeight.Text);
+        TypographyPreviewText.Text = LocalizationService.Get("TypographyPreviewSample", lang);
+        ResetTypographyButton.Content = LocalizationService.Get("BtnResetTypography", lang);
 
         LblDefaultFormat.Text = LocalizationService.Get("LblDefaultFormat", lang);
         DescDefaultFormat.Text = LocalizationService.Get("DescDefaultFormat", lang);
@@ -170,8 +179,9 @@ public sealed partial class SettingsDialog : ContentDialog
         AboutDescText.Text = LocalizationService.Get("AboutDesc", lang);
         CopyrightLine1Text.Text = LocalizationService.Get("CopyrightLine1", lang);
         CopyrightLine2Text.Text = LocalizationService.Get("CopyrightLine2", lang);
+        ResetAllDefaultsButton.Content = LocalizationService.Get("BtnResetDefaults", lang);
 
-        UpdateFontPreviewAndVerification();
+        UpdateTypographyPreview();
     }
 
     private void UpdateSevenZipStatus()
@@ -187,45 +197,40 @@ public sealed partial class SettingsDialog : ContentDialog
             : LocalizationService.Get("SevenZipMissingMsg", lang);
     }
 
-    private void UpdateFontPreviewAndVerification()
+    private void UpdateTypographyPreview()
     {
-        if (KhmerSamplePreviewText == null || KhmerGlyphInfoBar == null) return;
+        if (TypographyPreviewText == null || TypographySummaryText == null) return;
 
-        string primary = string.IsNullOrWhiteSpace(PrimaryFontBox.Text) ? UniZipSettings.DefaultPrimaryFont : PrimaryFontBox.Text.Trim();
-        string fallback = string.IsNullOrWhiteSpace(KhmerFontBox.Text) ? UniZipSettings.DefaultKhmerFont : KhmerFontBox.Text.Trim();
-        double size = double.IsNaN(FontSizeBox.Value) ? UniZipSettings.DefaultFontSize : Math.Clamp(FontSizeBox.Value, 9, 22);
-        double lh = double.IsNaN(KhmerLineHeightBox.Value) ? UniZipSettings.DefaultKhmerLineHeight : Math.Clamp(KhmerLineHeightBox.Value, 1.15, 2.0);
+        string primary = GetEditableComboValue(PrimaryFontCombo, UniZipSettings.DefaultPrimaryFont);
+        string khmer = GetEditableComboValue(KhmerFontCombo, UniZipSettings.DefaultKhmerFont);
+        double size = double.IsNaN(FontSizeBox.Value) ? UniZipSettings.DefaultFontSize : Math.Clamp(FontSizeBox.Value, 8.0, 24.0);
+        double mult = double.IsNaN(KhmerLineHeightBox.Value) ? UniZipSettings.DefaultKhmerLineHeight : Math.Clamp(KhmerLineHeightBox.Value, 1.0, 2.2);
+        double lineHeight = Math.Round(size * mult, 2);
 
-        var temp = new UniZipSettings
+        var previewSettings = new UniZipSettings
         {
             PrimaryFont = primary,
-            KhmerFallbackFont = fallback,
+            KhmerFallbackFont = khmer,
             FontSize = size,
-            KhmerLineHeight = lh
+            KhmerLineHeight = mult
         };
 
-        KhmerSamplePreviewText.FontFamily = ThemeService.BuildUiFontFamily(temp);
-        KhmerSamplePreviewText.FontSize = size;
-        KhmerSamplePreviewText.LineHeight = Math.Round(size * lh, 1);
+        TypographyPreviewText.FontFamily = ThemeService.BuildUiFontFamily(previewSettings);
+        TypographyPreviewText.FontSize = size;
+        TypographyPreviewText.LineHeight = lineHeight;
 
-        var check = FontVerificationService.VerifyKhmerCoverage(primary, fallback);
+        TypographySummaryText.Text =
+            $"Primary: {primary} • Khmer: {khmer} • Size: {size:0.#} • Line Height: {mult:0.##} ({lineHeight:0.##}px)";
+
+        var check = FontVerificationService.VerifyKhmerCoverage(primary, khmer);
         AppLanguage lang = LanguageCombo.SelectedIndex == 0 ? AppLanguage.Khmer : AppLanguage.English;
-        if (check.AllCovered)
-        {
-            KhmerGlyphInfoBar.Severity = InfoBarSeverity.Success;
-            KhmerGlyphInfoBar.Title = LocalizationService.Get("KhmerInfoTitle", lang);
-            KhmerGlyphInfoBar.Message = lang == AppLanguage.Khmer
-                ? $"បានផ្ទៀងផ្ទាត់ពុម្ពអក្សរ {check.FontName}៖ ក (U+1780), ្ (U+17D2), ែ (U+17C2), ០ (U+17E0) ពេញលេញ។"
-                : $"Verified {check.FontName}: ក (U+1780), ្ (U+17D2), ែ (U+17C2), ០ (U+17E0) all covered.";
-        }
-        else
-        {
-            KhmerGlyphInfoBar.Severity = InfoBarSeverity.Informational;
-            KhmerGlyphInfoBar.Title = LocalizationService.Get("KhmerInfoFallbackTitle", lang);
-            KhmerGlyphInfoBar.Message = lang == AppLanguage.Khmer
-                ? "ប្រើប្រាស់ពុម្ពអក្សរខ្មែរបង្កប់ AgentosUI ជាជំនួយសម្រាប់អក្សរខ្មែរ និងជើងអក្សរ (Coeng)។"
-                : "Using bundled AgentosUI Khmer fallback for full Unicode & Coeng subscript coverage.";
-        }
+        KhmerCoverageText.Text = check.AllCovered
+            ? (lang == AppLanguage.Khmer
+                ? $"✓ ផ្ទៀងផ្ទាត់ពុម្ពអក្សរ {check.FontName} ពេញលេញ (ក U+1780, ្ U+17D2, ែ U+17C2, ០ U+17E0)"
+                : $"✓ Verified {check.FontName} Khmer Unicode & Coeng coverage")
+            : (lang == AppLanguage.Khmer
+                ? "✓ ប្រើពុម្ពអក្សរខ្មែរបង្កប់ AgentosUI ជាជំនួយ"
+                : "✓ Bundled AgentosUI Khmer fallback active");
     }
 
     private void UpdateMachineIdPreview()
@@ -236,12 +241,11 @@ public sealed partial class SettingsDialog : ContentDialog
         MachineIdPreviewBox.Text = HardwareIdService.GetMachineId(flags);
     }
 
-    private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    private void SettingsSelectorBar_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
         if (AppearancePanel == null) return;
-        string? tag = (args.SelectedItem as NavigationViewItem)?.Tag?.ToString();
+        string? tag = sender.SelectedItem?.Tag?.ToString();
         AppearancePanel.Visibility = tag == "Appearance" ? Visibility.Visible : Visibility.Collapsed;
-        FontsPanel.Visibility = tag == "Fonts" ? Visibility.Visible : Visibility.Collapsed;
         ArchivePanel.Visibility = tag == "Archive" ? Visibility.Visible : Visibility.Collapsed;
         SecurityPanel.Visibility = tag == "Security" ? Visibility.Visible : Visibility.Collapsed;
         AboutPanel.Visibility = tag == "About" ? Visibility.Visible : Visibility.Collapsed;
@@ -251,36 +255,60 @@ public sealed partial class SettingsDialog : ContentDialog
     private void OnLanguageComboChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializing) return;
-        ApplyLocalization();
-    }
-
-    private void OnSidebarLangToggleClick(object sender, RoutedEventArgs e)
-    {
-        LanguageCombo.SelectedIndex = LanguageCombo.SelectedIndex == 0 ? 1 : 0;
-        ApplyLocalization();
+        ApplyLocalizedText();
     }
 
     private void OnAppThemeComboChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializing) return;
-        RequestedTheme = AppThemeCombo.SelectedIndex switch
+        ElementTheme nextTheme = AppThemeCombo.SelectedIndex switch
         {
             1 => ElementTheme.Dark,
             2 => ElementTheme.Light,
             _ => ElementTheme.Default
         };
+        RequestedTheme = nextTheme;
+        DialogRootGrid.RequestedTheme = nextTheme;
     }
 
-    private void OnFontSettingChanged(object sender, TextChangedEventArgs e)
+    private void OnFontComboChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializing) return;
-        UpdateFontPreviewAndVerification();
+        if (sender is ComboBox combo && combo.SelectedItem is ComboBoxItem item && item.Content is string text)
+        {
+            combo.Text = text;
+        }
+        UpdateTypographyPreview();
+    }
+
+    private void OnFontComboTextSubmitted(ComboBox sender, ComboBoxTextSubmittedEventArgs args)
+    {
+        if (_initializing) return;
+        sender.Text = args.Text;
+        UpdateTypographyPreview();
+    }
+
+    private void OnFontComboLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        UpdateTypographyPreview();
     }
 
     private void OnFontMetricChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
         if (_initializing) return;
-        UpdateFontPreviewAndVerification();
+        UpdateTypographyPreview();
+    }
+
+    private void OnResetTypographyClick(object sender, RoutedEventArgs e)
+    {
+        _initializing = true;
+        SetEditableComboValue(PrimaryFontCombo, UniZipSettings.DefaultPrimaryFont);
+        SetEditableComboValue(KhmerFontCombo, UniZipSettings.DefaultKhmerFont);
+        FontSizeBox.Value = UniZipSettings.DefaultFontSize;
+        KhmerLineHeightBox.Value = UniZipSettings.DefaultKhmerLineHeight;
+        _initializing = false;
+        UpdateTypographyPreview();
     }
 
     private void OnCustom7zPathChanged(object sender, TextChangedEventArgs e)
@@ -316,39 +344,33 @@ public sealed partial class SettingsDialog : ContentDialog
             CopyMachineIdBtn.Content = LocalizationService.Get("Copy", lang);
     }
 
-    private void OnResetDefaultsClick(object sender, RoutedEventArgs e)
+    private void OnResetAllDefaultsClick(object sender, RoutedEventArgs e)
     {
         _initializing = true;
         LoadValues(new UniZipSettings());
         _initializing = false;
         RequestedTheme = ElementTheme.Default;
-        ApplyLocalization();
-        UpdateFontPreviewAndVerification();
+        DialogRootGrid.RequestedTheme = ElementTheme.Default;
+        ApplyLocalizedText();
+        UpdateTypographyPreview();
         UpdateSevenZipStatus();
         UpdateMachineIdPreview();
     }
 
-    private void OnDialogKeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == VirtualKey.Escape)
-        {
-            e.Handled = true;
-            Hide();
-        }
-    }
+    private void ModalCloseButton_Click(object sender, RoutedEventArgs e) => Hide();
 
-    private void OnModalCloseClick(object sender, RoutedEventArgs e) => Hide();
-
-    private void OnApplyClick(object sender, RoutedEventArgs e)
+    private void SettingsDialog_PrimaryButtonClick(ContentDialog sender, ContentDialogButtonClickEventArgs args)
     {
         _settings.Language = LanguageCombo.SelectedIndex == 0 ? AppLanguage.Khmer : AppLanguage.English;
         _settings.ThemeMode = (AppThemeMode)Math.Clamp(AppThemeCombo.SelectedIndex, 0, 2);
         _settings.ShowShortcutHintsBar = ShowHintsBarSwitch.IsOn;
-        _settings.PrimaryFont = string.IsNullOrWhiteSpace(PrimaryFontBox.Text) ? UniZipSettings.DefaultPrimaryFont : PrimaryFontBox.Text.Trim();
-        _settings.KhmerFallbackFont = string.IsNullOrWhiteSpace(KhmerFontBox.Text) ? UniZipSettings.DefaultKhmerFont : KhmerFontBox.Text.Trim();
-        _settings.FontSize = double.IsNaN(FontSizeBox.Value) ? UniZipSettings.DefaultFontSize : Math.Clamp(FontSizeBox.Value, 9, 22);
-        _settings.KhmerLineHeight = double.IsNaN(KhmerLineHeightBox.Value) ? UniZipSettings.DefaultKhmerLineHeight : Math.Clamp(KhmerLineHeightBox.Value, 1.15, 2.0);
+        _settings.PrimaryFont = GetEditableComboValue(PrimaryFontCombo, UniZipSettings.DefaultPrimaryFont);
+        _settings.KhmerFallbackFont = GetEditableComboValue(KhmerFontCombo, UniZipSettings.DefaultKhmerFont);
+        _settings.FontSize = double.IsNaN(FontSizeBox.Value) ? UniZipSettings.DefaultFontSize : Math.Clamp(FontSizeBox.Value, 8.0, 24.0);
+        _settings.KhmerLineHeight = double.IsNaN(KhmerLineHeightBox.Value) ? UniZipSettings.DefaultKhmerLineHeight : Math.Clamp(KhmerLineHeightBox.Value, 1.0, 2.2);
         _settings.TypographyDefaultsVersion = UniZipSettings.CurrentTypographyDefaultsVersion;
+        _settings.NormalizeTypography();
+
         _settings.DefaultArchiveFormat = (ArchiveFormat)Math.Clamp(DefaultFormatCombo.SelectedIndex, 0, 5);
         _settings.DefaultCompressionLevel = DefaultLevelCombo.SelectedIndex switch
         {
@@ -368,6 +390,5 @@ public sealed partial class SettingsDialog : ContentDialog
 
         _settings.Save();
         Applied = true;
-        Hide();
     }
 }

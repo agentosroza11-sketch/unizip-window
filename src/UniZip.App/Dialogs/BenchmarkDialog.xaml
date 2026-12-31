@@ -3,43 +3,41 @@
     x:Class="UniZip.App.Dialogs.BenchmarkDialog"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    CornerRadius="16"
+    CornerRadius="8"
     CloseButtonText="បិទ"
-    DefaultButton="Close">
+    DefaultButton="Close"
+    AutomationProperties.AutomationId="BenchmarkDialog">
     <ContentDialog.Resources>
         <x:Double x:Key="ContentDialogMaxWidth">540</x:Double>
-        <CornerRadius x:Key="OverlayCornerRadius">16</CornerRadius>
+        <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
     </ContentDialog.Resources>
 
     <ContentDialog.Title>
-        <Grid ColumnDefinitions="*,Auto">
+        <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Stretch">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <FontIcon Glyph="&#xE9D9;" FontSize="18" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
-                <TextBlock x:Name="TitleText" Text="UniZip Benchmark" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <FontIcon Glyph="&#xE9D9;" FontSize="15" AutomationProperties.AccessibilityView="Raw" />
+                <TextBlock x:Name="TitleText" Text="UniZip Benchmark" Style="{StaticResource AppSectionTitleStyle}" FontSize="15" VerticalAlignment="Center" />
             </StackPanel>
-            <Button x:Name="ModalCloseButton" Grid.Column="1" Background="Transparent" BorderThickness="0" CornerRadius="8" Padding="8,6" Click="OnCloseClick" AutomationProperties.Name="Close">
-                <FontIcon Glyph="&#xE711;" FontSize="12" />
+            <Button x:Name="ModalCloseButton" Grid.Column="1" Background="Transparent" BorderThickness="0" CornerRadius="6" Padding="8,6" Click="OnCloseClick" AutomationProperties.AutomationId="ModalCloseButton" AutomationProperties.Name="Close">
+                <FontIcon Glyph="&#xE8BB;" FontSize="12" />
             </Button>
         </Grid>
     </ContentDialog.Title>
 
-    <StackPanel Spacing="12" Width="460">
-        <ProgressBar x:Name="BenchProgressBar" IsIndeterminate="True" />
+    <StackPanel Spacing="12" MinWidth="440">
+        <ProgressBar x:Name="BenchProgressBar" IsIndeterminate="True" Height="6" CornerRadius="3" />
 
-        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="10"
-                Padding="14">
+        <Border Style="{StaticResource AppSurfaceStyle}" Padding="14">
             <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblThreads" Text="CPU Threads" /><TextBlock x:Name="ThreadsValue" Grid.Column="1" FontFamily="Consolas" FontWeight="SemiBold" /></Grid>
-                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblComp" Text="Compression Speed" /><TextBlock x:Name="CompValue" Grid.Column="1" FontFamily="Consolas" FontWeight="SemiBold" /></Grid>
-                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblDecomp" Text="Decompression Speed" /><TextBlock x:Name="DecompValue" Grid.Column="1" FontFamily="Consolas" FontWeight="SemiBold" /></Grid>
-                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblAes" Text="AES-256-GCM Speed (.uzp / EXE)" /><TextBlock x:Name="AesValue" Grid.Column="1" FontFamily="Consolas" FontWeight="SemiBold" /></Grid>
-                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblRating" Text="Total Rating" FontWeight="SemiBold" /><TextBlock x:Name="RatingValue" Grid.Column="1" FontFamily="Consolas" FontWeight="Bold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" /></Grid>
+                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblThreads" Text="CPU Threads" /><TextBlock x:Name="ThreadsValue" Grid.Column="1" Style="{StaticResource AppMonoStyle}" FontWeight="SemiBold" /></Grid>
+                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblComp" Text="Compression Speed" /><TextBlock x:Name="CompValue" Grid.Column="1" Style="{StaticResource AppMonoStyle}" FontWeight="SemiBold" /></Grid>
+                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblDecomp" Text="Decompression Speed" /><TextBlock x:Name="DecompValue" Grid.Column="1" Style="{StaticResource AppMonoStyle}" FontWeight="SemiBold" /></Grid>
+                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblAes" Text="AES-256-GCM Speed (.uzp / EXE)" /><TextBlock x:Name="AesValue" Grid.Column="1" Style="{StaticResource AppMonoStyle}" FontWeight="SemiBold" /></Grid>
+                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                <Grid ColumnDefinitions="*,Auto"><TextBlock x:Name="LblRating" Text="Total Rating" FontWeight="SemiBold" /><TextBlock x:Name="RatingValue" Grid.Column="1" Style="{StaticResource AppMonoStyle}" FontWeight="Bold" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" /></Grid>
             </StackPanel>
         </Border>
 
-        <Button x:Name="RerunBtn" Content="Run Again" Style="{ThemeResource AccentButtonStyle}" Click="OnRerunClick" />
+        <Button x:Name="RerunBtn" Content="Run Again" Style="{StaticResource AccentButtonStyle}" Click="OnRerunClick" />
     </StackPanel>
 </ContentDialog>
